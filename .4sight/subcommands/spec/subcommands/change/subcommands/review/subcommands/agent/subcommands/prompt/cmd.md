@@ -16,6 +16,9 @@ describe intended behavior, which may not yet be implemented; do not treat
 missing or incomplete code implementation as a specification defect.
 Check that newly introduced managed databases can use the standard application
 migration tracking requirements in the schema spec.
+Instruct the reviewer to check that database locations are specified in the
+applicable application design and that schema specs describe persisted data,
+following the top-level design.
 Tell the reviewer Dolt is the default when no different database is established,
 using file-backed access without a daemon, and other backends have not been
 tested. Users should commit Dolt database files alongside application changes;

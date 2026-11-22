@@ -126,6 +126,34 @@ baseline cannot otherwise be established, stop and request reconciliation. A
 different checksum alone does not require SQL; if no SQL is needed, do not create
 an empty migration solely for metadata.
 
+For each changed live schema, resolve the last implemented and submitted bodies
+by stable file identity from spec history. Compare them semantically, including
+structural requirements, constraints, indexes, and data transformations; a
+checksum difference or prose-only diff does not establish whether SQL is needed.
+The workspace body is not the baseline. For a newly introduced schema, compare
+against an empty database after the initial database-creation migration.
+
+Establish a trustworthy applied chain and its relationship to the implemented
+body before treating that body as the database baseline. Resolve the most recent
+applicable schema metadata in the applied chain to its historical body and
+identity, then compare that body and the implemented body and account for all
+intervening schema changes and applied migrations. A checksum mismatch can arise
+from a previously implemented no-SQL change; it does not by itself imply a
+missing migration. If required structural or data work is not accounted for,
+prepare it or stop for reconciliation if the state cannot be determined safely.
+Do not infer an applied state from a pointer or a prose-only latest change alone.
+Validate and account for pending migrations, including work left by an
+interrupted attempt; do not skip or replay uncertain work. Reuse a matching
+prepared migration only after validating its chain and SQL against the required
+transition. Stop on conflicting or ambiguous state.
+
+If the submitted schema needs no SQL after accounting for the verified baseline
+and pending work, do not create an empty migration or a separate association
+file, and do not alter applied migration metadata. The implemented change
+pointer and spec history record the new body when implementation completes;
+existing migration history records applied SQL. Verify pending migrations and
+history before completion, including when a retry finds no new SQL to prepare.
+
 For a new database with no migration chain, create the initial migration that
 creates the empty database, then create a successor with the SQL needed to reach
 the submitted schema. The successor contains the schema metadata required by the

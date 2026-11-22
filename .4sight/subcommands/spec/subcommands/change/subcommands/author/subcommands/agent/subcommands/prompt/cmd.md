@@ -31,6 +31,9 @@ Include the saved user request. Instruct the agent to consider both code and sch
 request and edit all relevant specs on disk, including both kinds when the
 change affects both. Preserve their respective responsibilities as defined in
 the top-level design.
+Instruct the agent to place physical database locations in the applicable
+application design and persisted data definitions in schema specs, as defined
+in the top-level design.
 
 Instruct the author to follow the inherited author design when editing
 `4sight_AGENTS.md` and any workflow it delegates to a prompt command: keep
