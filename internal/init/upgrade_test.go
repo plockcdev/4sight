@@ -81,6 +81,17 @@ func TestUpgradePriorInternalDatabase(t *testing.T) {
 	if err := Upgrade(root); err != nil {
 		t.Fatalf("repeat upgrade: %v", err)
 	}
+	manifest := filepath.Join(root, ".4sight", "extra_specs.md")
+	if err := os.WriteFile(manifest, []byte("- `unimported.md`\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Upgrade(root); err == nil || !strings.Contains(err.Error(), "unimported") {
+		t.Fatalf("upgrade accepted unimported manifest: %v", err)
+	}
+	body, err := os.ReadFile(manifest)
+	if err != nil || string(body) != "- `unimported.md`\n" {
+		t.Fatalf("upgrade changed unimported manifest: %q %v", body, err)
+	}
 }
 
 func TestSelfMigrationRequiresMatchingSubmittedSources(t *testing.T) {

@@ -123,6 +123,10 @@ func run(cwd string, source fs.FS, stdout interface{ Write([]byte) (int, error) 
 }
 
 func setupManagedFiles(root, metadata string, source fs.FS) error {
+	return setupManagedFilesWithSuggestions(root, metadata, source, true)
+}
+
+func setupManagedFilesWithSuggestions(root, metadata string, source fs.FS, suggestions bool) error {
 	if err := ensureGitignoreEntry(root, ".4sight/changes"); err != nil {
 		return err
 	}
@@ -153,6 +157,9 @@ func setupManagedFiles(root, metadata string, source fs.FS) error {
 		{"coding.md", filepath.Join(metadata, "coding.md"), true},
 		{"coding_suggestions.md", filepath.Join(metadata, "coding_suggestions.md"), false},
 	} {
+		if item.name == "coding_suggestions.md" && !suggestions {
+			continue
+		}
 		if item.preserve {
 			if _, err := os.Stat(item.target); err == nil {
 				continue

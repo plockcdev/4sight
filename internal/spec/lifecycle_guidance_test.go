@@ -26,7 +26,7 @@ func TestApplicationLifecycleGuidanceInPrompts(t *testing.T) {
 	if err := runChangeAuthorPrompt(root, store, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{applicationDatabaseLifecycle, "different migration design", "explicitly excludes migration support"} {
+	for _, want := range []string{applicationDatabaseLifecycle, "different migration design", "explicitly excludes migration support", "registration alone does not make them applicable", "put project-specific overrides in .4sight/coding.md", "remove their manifest entry"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("author prompt missing %q", want)
 		}
@@ -40,7 +40,7 @@ func TestApplicationLifecycleGuidanceInPrompts(t *testing.T) {
 	if err := runChangeReviewPrompt(root, store, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{applicationDatabaseLifecycle, "established alternative", "explicit exclusion of migration support"} {
+	for _, want := range []string{applicationDatabaseLifecycle, "established alternative", "explicit exclusion of migration support", "registration alone does not make them applicable", "put project-specific overrides in .4sight/coding.md", "remove their manifest entry"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("review prompt missing %q", want)
 		}

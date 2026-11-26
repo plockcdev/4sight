@@ -52,6 +52,9 @@ func applyInternal(cwd string, agent bool) error {
 		if err := manifest.check(); err != nil {
 			return err
 		}
+		if err := checkSuggestionsBeforeUpgrade(metadata); err != nil {
+			return err
+		}
 	}
 	self, err := isSelfProject(root)
 	if err != nil {
@@ -98,6 +101,9 @@ func applyInternal(cwd string, agent bool) error {
 			return fmt.Errorf("manifest tracking changed while acquiring upgrade lock; retry")
 		}
 		if err := manifest.check(); err != nil {
+			return err
+		}
+		if err := checkSuggestionsBeforeUpgrade(metadata); err != nil {
 			return err
 		}
 		if err := manifest.create(); err != nil {
@@ -214,12 +220,14 @@ func applyInternal(cwd string, agent bool) error {
 		fmt.Printf("internal migrations changed: %t\n", changed)
 		return nil
 	}
-	if manifest.state == "never" {
-		id, err := spec.TrackEmptyManifest(metadata)
-		if err != nil {
-			return fmt.Errorf("internal migrations complete; manifest tracking needs repair: %w", err)
-		}
-		fmt.Printf("created workspace spec change %s for additional spec manifest\n", id)
+	oldSuggestions, _ := os.ReadFile(filepath.Join(metadata, "coding_suggestions.md"))
+	oldManifest, _ := os.ReadFile(filepath.Join(metadata, "extra_specs.md"))
+	id, err := updateManagedSuggestions(metadata)
+	if err != nil {
+		return fmt.Errorf("internal migrations complete; managed suggestions need repair: %w", err)
+	}
+	if id != "" {
+		fmt.Printf("created workspace spec change %s for managed suggestions\n", id)
 	}
 	if err := manifest.cleanup(); err != nil {
 		return fmt.Errorf("manifest tracked but evidence cleanup failed: %w", err)
@@ -229,10 +237,12 @@ func applyInternal(cwd string, agent bool) error {
 	for i, path := range managedPaths {
 		before[i], _ = os.ReadFile(path)
 	}
-	if err := setupManagedFiles(root, filepath.Join(root, ".4sight"), embedded); err != nil {
+	if err := setupManagedFilesWithSuggestions(root, filepath.Join(root, ".4sight"), embedded, false); err != nil {
 		return fmt.Errorf("internal migrations complete; managed files need repair: %w", err)
 	}
-	managedChanged := false
+	newSuggestions, _ := os.ReadFile(filepath.Join(metadata, "coding_suggestions.md"))
+	newManifest, _ := os.ReadFile(filepath.Join(metadata, "extra_specs.md"))
+	managedChanged := id != "" || !bytes.Equal(oldSuggestions, newSuggestions) || !bytes.Equal(oldManifest, newManifest)
 	for i, path := range managedPaths {
 		after, _ := os.ReadFile(path)
 		if !bytes.Equal(before[i], after) {

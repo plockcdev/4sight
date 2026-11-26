@@ -10,6 +10,8 @@ import (
 
 // manifestOperation uses a hard link as independent evidence of the file we
 // created. Its intent and evidence survive interruption until tracking succeeds.
+const initialManifest = "- `coding_suggestions.md`\n"
+
 type manifestOperation struct{ metadata, state string }
 
 func (m manifestOperation) paths() (string, string, string) {
@@ -56,12 +58,15 @@ func (m manifestOperation) check() error {
 		if ierr != nil {
 			return fmt.Errorf("untracked manifest %s already exists; move the app-managed file aside before retrying", path)
 		}
-		if eerr != nil || !file.Mode().IsRegular() || !os.SameFile(file, evidence) || file.Size() != 0 || evidence.Size() != 0 {
+		if eerr != nil || !file.Mode().IsRegular() || !os.SameFile(file, evidence) {
 			return fmt.Errorf("cannot establish ownership of manifest %s; repair manually", path)
 		}
 	}
-	if eerr == nil && evidence.Size() != 0 {
-		return fmt.Errorf("manifest evidence %s was modified; repair manually", stage)
+	if eerr == nil {
+		body, err := os.ReadFile(stage)
+		if err != nil || string(body) != initialManifest {
+			return fmt.Errorf("manifest evidence %s was modified; repair manually", stage)
+		}
 	}
 	return nil
 }
@@ -80,6 +85,10 @@ func (m manifestOperation) create() error {
 	if _, err := os.Lstat(stage); os.IsNotExist(err) {
 		f, err := os.OpenFile(stage, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
+			return err
+		}
+		if _, err := f.WriteString(initialManifest); err != nil {
+			_ = f.Close()
 			return err
 		}
 		if err := f.Sync(); err != nil {
