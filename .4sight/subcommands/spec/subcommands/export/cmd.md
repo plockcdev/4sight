@@ -11,4 +11,8 @@ discovery, and the schema spec for current path and deletion semantics. Deleted
 files are not written. Exporting a deleted file as
 a spec is an error.
 
-
+A single project-root-relative `.4sight/` file path is also a valid locator for
+the live manifest or an additional spec at the workspace pointer, including an
+additional spec in a nested directory. Restore its workspace body at that path.
+Reject paths that do not identify the live manifest or an additional spec.
+Existing command locators remain supported.

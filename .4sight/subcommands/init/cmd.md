@@ -85,6 +85,27 @@ present, reconcile them to the newly recorded state as specified for upgrade. Th
 - After all embedded 4sight_migration migrations have been applied and recorded,
 do the same for the spec database.
 
+## Additional spec manifest
+
+Before any mutation, check `.4sight/extra_specs.md`. If it exists and cannot be
+established as a live file tracked at the workspace pointer, fail with the path
+and guidance to move the app-managed file aside. Do not overwrite it, even if it
+is empty. If absent, create it as a zero-length file and import it as a managed
+spec during bootstrap. If already tracked, preserve its contents. Do not infer
+prior tracking after database loss; require the existing file to be moved aside.
+
+Before creating a new manifest, durably record creation intent and retain
+independent evidence that identifies the file created by this operation. For
+example, create a private empty staging file and exclusively link it to the
+manifest path. Never replace an existing path. On interruption, use the intent
+and evidence to establish that the manifest is the same unmodified empty file
+created by the operation; if ownership or state is ambiguous, stop and give
+manual repair guidance without claiming or changing the file. Preserve the
+existing rules for partial or damaged databases: evidence of file ownership
+does not authorize recreating or replaying database state. Once the file is
+tracked, remove the evidence and intent safely; an interruption during cleanup
+must be safe to diagnose and retry.
+
 ## Write Embedded Assets
 
 In 4sight code, create symlinks in a `4sight` directory under the init

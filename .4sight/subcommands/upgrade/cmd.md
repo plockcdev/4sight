@@ -40,6 +40,19 @@ stale valid link before applying more migrations. A recorded migration must not
 be replayed merely to repair a link. If no internal current symlink exists,
 none is required or created.
 
+Before any mutation, check the additional spec manifest using the init
+ownership rule. If the manifest has never been tracked and is absent, create it
+empty and record just that file as a new workspace spec change, without
+importing other disk edits or changing submitted or implemented pointers. If
+the manifest has been tracked but is absent, stop before mutation and direct the
+user to restore it or resolve its deletion through the spec workflow. Preserve
+its prior membership and history. Preserve prior reviews and history; any review of an
+earlier workspace change does not review the new change. Make creation and
+tracking recoverable on interruption: a retry must distinguish a file created by
+this operation from a pre-existing untracked file, and must never claim or
+overwrite the latter. If the manifest is already tracked, preserve it. Report
+any workspace change created.
+
 After successful migration, apply the repeatable setup rules of `init`: ensure
 `.4sight/changes` is in `.gitignore`, maintain the managed root AGENTS section,
 overwrite `.4sight/AGENTS.md` and `.4sight/coding_suggestions.md` with their

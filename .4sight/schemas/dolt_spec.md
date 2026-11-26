@@ -184,7 +184,8 @@ either case, digits, '.', '_', and '-', and not equal `.` or `..`.
 
 Directories have unique paths relative to the project’s `.4sight` directory.
 The empty path represents `.4sight` itself. Specs and tracked text assets are
-stored relative to that directory; text assets are under their owning command
+stored relative to that directory; additional program-wide specs use the manifest
+conventions in the spec design, and text assets are under their owning command
 or subcommand assets directory. Nested text asset paths are represented by
 directory rows for each path. Binary assets are not represented in the spec
 database.

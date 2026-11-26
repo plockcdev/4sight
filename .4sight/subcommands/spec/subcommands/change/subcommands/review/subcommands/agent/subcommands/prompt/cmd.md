@@ -11,6 +11,10 @@ even when a review exists, include the user's new information about the prior
 review or discovered mistake in the review context, and identify the next
 attempt number. Do not alter prior attempts.
 
+Instruct the reviewer to apply the inherited change design's requirements-document
+reference checks, including the reference formats, contextual distinction,
+management verification, and readiness consequence.
+
 Review the specifications for clarity, completeness, and consistency. They
 describe intended behavior, which may not yet be implemented; do not treat
 missing or incomplete code implementation as a specification defect.

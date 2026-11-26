@@ -23,6 +23,31 @@ users find and author the appropriate files for their own application. Use
 generic application examples, such as a `build` subcommand or a `myapp`
 database, rather than 4sight-specific subcommands or database names.
 
+## Additional program-wide specifications
+
+`.4sight/extra_specs.md` is a 4sight-managed specification manifest. It is
+always a managed spec, including when empty. Each nonempty line is a Markdown
+list item containing one backtick-quoted path relative to `.4sight/`, for example
+a list item containing `audio-formats.md`. Blank
+lines are allowed; no other content is allowed. Paths must name Markdown files
+within `.4sight/` and satisfy the schema spec path constraints. Reject duplicates, built-in specs, text assets, the
+manifest itself, directories, symlinks, and paths outside `.4sight/`. A listed
+file must exist and be a regular file. Report invalid entries and their causes.
+
+Treat listed files as program-wide code specs, with the same comparison,
+history, review, submission, export, and implementation treatment as other code
+specs. The manifest and its entries are resolved at each change pointer from
+tracked bodies, not from the current disk manifest when reading history or
+submitted specs. Import additions and removals of membership and file bodies
+together; removing an entry records the file's removal from managed specs but
+does not delete the disk file. A later re-registration creates a new file
+identity. Sync checks compare both membership and content against workspace
+state. Report an invalid manifest or missing listed file and stop import,
+sync-check, review, submission, and implementation prompt generation until
+corrected. Manifest changes and added or removed specs appear in the composite
+diff and receive file reviews. List all live additional specs in author, review,
+and implementation prompts and instruct agents to read them as applicable.
+
 ## Identifying the project during implementation
 
 To decide whether a project is 4sight developing itself, compare the Git

@@ -15,3 +15,20 @@ design.
 
 A mismatch of an edited design file to a parent scoped design file should be
 called out in review, even when not introduced.
+
+## References to requirements documents
+
+Specs can refer to documents through Markdown links or backtick-quoted
+project-relative paths. Authoring and review agents interpret the surrounding
+context to identify requirements dependencies, distinguishing them from examples,
+output paths, and other mentions. For a dependency, inspect the referenced
+document and verify it is included among the managed workspace specs or tracked
+text assets, as appropriate. An existing local file alone does not establish
+that its contents are managed.
+
+When authoring, register an eligible omitted program-wide requirements document
+in the additional spec manifest when appropriate; resolve missing documents or
+explain an unresolved dependency. When reviewing, report a missing or unmanaged
+requirements document and mark the change not ready. These checks are performed
+by agents; sync-check, submission, and implementation prompt generation do not
+parse references or independently enforce reference completeness.

@@ -29,6 +29,10 @@ design and coding standards. Instruct the agent to follow applicable coding
 standards, including referenced standards and command-path overrides, unless
 directly instructed otherwise by the user.
 
+Include instructions for the agent to apply the inherited change design's
+requirements-document reference checks while authoring, including the reference
+formats, contextual distinction, management verification, and resolution.
+
 Include the saved user request. Instruct the agent to consider both code and schema specifications for every
 request and edit all relevant specs on disk, including both kinds when the
 change affects both. Preserve their respective responsibilities as defined in
