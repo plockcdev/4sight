@@ -90,15 +90,16 @@ do the same for the spec database.
 Before any mutation, check `.4sight/extra_specs.md`. If it exists and cannot be
 established as a live file tracked at the workspace pointer, fail with the path
 and guidance to move the app-managed file aside. Do not overwrite it, even if it
-is empty. If absent, create it as a zero-length file and import it as a managed
-spec during bootstrap. If already tracked, preserve its contents. Do not infer
+is empty. If absent, create it with an entry for `coding_suggestions.md` and
+import both files as managed specs during bootstrap. If already tracked, preserve
+its other entries and ensure that entry is present. Do not infer
 prior tracking after database loss; require the existing file to be moved aside.
 
 Before creating a new manifest, durably record creation intent and retain
 independent evidence that identifies the file created by this operation. For
-example, create a private empty staging file and exclusively link it to the
+example, create a private staging file containing the intended manifest and exclusively link it to the
 manifest path. Never replace an existing path. On interruption, use the intent
-and evidence to establish that the manifest is the same unmodified empty file
+and evidence to establish that the manifest is the same unmodified file with the intended contents
 created by the operation; if ownership or state is ambiguous, stop and give
 manual repair guidance without claiming or changing the file. Preserve the
 existing rules for partial or damaged databases: evidence of file ownership
@@ -137,7 +138,8 @@ leave it alone. It is user-owned.
 ### coding_suggestions.md
 
 Overwrite `.4sight/coding_suggestions.md` with this 4sight-owned asset. Its
-standards apply through `coding.md`, subject to overrides there. Preserve
+standards apply only as directed by `coding.md`, subject to overrides there;
+registration alone does not make them applicable. Preserve
 existing `coding.md` files, including those created by older versions; do not
 insert a reference into them.
 

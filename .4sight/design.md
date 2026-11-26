@@ -54,7 +54,9 @@ satisfies them.
 
 At the top level, `design.md` describes the entire program and `coding.md`
 contains its coding standards. `extra_specs.md` lists additional managed
-program-wide design documents; those documents apply across the program. A command directory may contain `design.md` and
+program-wide design documents; those documents apply across the program, except
+for the 4sight-owned coding suggestions described by init. A command directory
+may contain `design.md` and
 `coding.md`; these are optional. Parent design and coding standards apply along
 the command path. A main design or coding standard applies to the main command,
 but is not inherited by subcommands unless a spec explicitly says so.

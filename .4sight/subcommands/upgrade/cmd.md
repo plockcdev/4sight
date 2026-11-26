@@ -42,22 +42,29 @@ none is required or created.
 
 Before any mutation, check the additional spec manifest using the init
 ownership rule. If the manifest has never been tracked and is absent, create it
-empty and record just that file as a new workspace spec change, without
-importing other disk edits or changing submitted or implemented pointers. If
-the manifest has been tracked but is absent, stop before mutation and direct the
-user to restore it or resolve its deletion through the spec workflow. Preserve
-its prior membership and history. Preserve prior reviews and history; any review of an
-earlier workspace change does not review the new change. Make creation and
-tracking recoverable on interruption: a retry must distinguish a file created by
-this operation from a pre-existing untracked file, and must never claim or
-overwrite the latter. If the manifest is already tracked, preserve it. Report
-any workspace change created.
+with the entry required by init. If it has been tracked but is absent, stop
+and direct the user to restore it or resolve its deletion through the spec
+workflow. If the tracked manifest has unimported edits, stop and direct the user
+to import or restore them. Preserve existing entries and add the entry required
+by init if missing.
+
+Update the 4sight-owned suggestions file from the embedded asset. Record the
+resulting manifest and suggestions changes together in one workspace spec
+change, when either differs from its workspace body. Do not import other disk
+edits or change submitted or implemented pointers. Preserve prior reviews and
+history; a prior review does not review the new change. Report any workspace
+change created. Serialize and revalidate these checks before mutation. Use
+durable intent and sufficient evidence to recover after interruption between
+file creation or updates and recording the change. On retry, recognize completed
+steps and do not duplicate the workspace change or claim an unrelated manifest.
+If ownership, contents, or the recorded outcome cannot be reconciled safely,
+stop with manual repair guidance.
 
 After successful migration, apply the repeatable setup rules of `init`: ensure
 `.4sight/changes` is in `.gitignore`, maintain the managed root AGENTS section,
-overwrite `.4sight/AGENTS.md` and `.4sight/coding_suggestions.md` with their
-current managed assets, and create `.4sight/coding.md` only if absent. Preserve unrelated content. Do not reimport
-specs or reset workspace, submitted, implemented, or review history. Do not stage
+overwrite `.4sight/AGENTS.md` with its current managed asset, and create
+`.4sight/coding.md` only if absent. Preserve unrelated content. Do not import
+other specs or reset workspace, submitted, implemented, or review history. Do not stage
 or commit files. If maintenance fails, report what succeeded and what needs repair;
 a retry must be safe. Report whether migrations and managed files changed.
 

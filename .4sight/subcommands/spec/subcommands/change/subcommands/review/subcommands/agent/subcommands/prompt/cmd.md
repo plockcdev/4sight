@@ -15,6 +15,9 @@ Instruct the reviewer to apply the inherited change design's requirements-docume
 reference checks, including the reference formats, contextual distinction,
 management verification, and readiness consequence.
 
+Instruct the agent to follow the inherited change design for 4sight-owned
+coding suggestions and project overrides.
+
 Review the specifications for clarity, completeness, and consistency. They
 describe intended behavior, which may not yet be implemented; do not treat
 missing or incomplete code implementation as a specification defect.

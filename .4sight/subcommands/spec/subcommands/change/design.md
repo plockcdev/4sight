@@ -32,3 +32,12 @@ explain an unresolved dependency. When reviewing, report a missing or unmanaged
 requirements document and mark the change not ready. These checks are performed
 by agents; sync-check, submission, and implementation prompt generation do not
 parse references or independently enforce reference completeness.
+
+## 4sight-owned coding suggestions
+
+`.4sight/coding_suggestions.md` is a 4sight-owned managed spec. Authors and
+reviewers consider its effect on applicable standards. Put project-specific
+overrides in `.4sight/coding.md`; do not edit the generated suggestions file
+to customize a project. Init and upgrade maintain the suggestions and its
+manifest entry as specified by those commands. Do not remove the entry merely
+because `coding.md` does not reference the suggestions.

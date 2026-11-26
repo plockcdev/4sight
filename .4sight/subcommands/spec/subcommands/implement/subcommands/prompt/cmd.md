@@ -29,7 +29,8 @@ instructions below so an agent can use them when applicable; otherwise stop.
 
 Instruct the agent to read and follow applicable coding standards, including
 referenced standards and command-path overrides, unless directly instructed
-otherwise by the user.
+otherwise by the user. Explain the inherited applicability exception for the
+4sight-owned coding suggestions when listing additional specs.
 
 Embed the 4sight migration design from `.4sight/subcommands/migrate/design.md`
 in the binary at build time and include its contents in the implementation

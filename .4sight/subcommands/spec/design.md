@@ -34,7 +34,8 @@ within `.4sight/` and satisfy the schema spec path constraints. Reject duplicate
 manifest itself, directories, symlinks, and paths outside `.4sight/`. A listed
 file must exist and be a regular file. Report invalid entries and their causes.
 
-Treat listed files as program-wide code specs, with the same comparison,
+Treat listed files as program-wide code specs subject to the inherited
+applicability exception, with the same comparison,
 history, review, submission, export, and implementation treatment as other code
 specs. The manifest and its entries are resolved at each change pointer from
 tracked bodies, not from the current disk manifest when reading history or
