@@ -16,9 +16,21 @@ func Export(cwd string, loc []string) error {
 }
 
 func runExport(metadataRoot string, loc []string, st store, stdout io.Writer) error {
-	dirRel, name, err := resolveSpecLocation(loc)
+	dirRel, name, extra, err := resolveLocator(loc)
 	if err != nil {
 		return err
+	}
+	if extra {
+		manifest, ok, err := st.latestBody("", "extra_specs.md")
+		if err != nil {
+			return fmt.Errorf("lookup spec manifest: %w", err)
+		}
+		if !ok {
+			return fmt.Errorf("spec manifest is not in the database")
+		}
+		if err := checkExtraLocator(dirRel, name, manifest); err != nil {
+			return err
+		}
 	}
 	body, ok, err := st.latestBody(dirRel, name)
 	if err != nil {

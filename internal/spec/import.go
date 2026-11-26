@@ -100,6 +100,9 @@ func displaySpecPath(dirRel, name string) string {
 }
 
 func locatorFromDirName(dir, name string) []string {
+	if name == extraSpecsManifest && dir == "" || isAdditionalSpec(dir, name) {
+		return []string{displaySpecPath(dir, name)}
+	}
 	if dir == "" {
 		return []string{name}
 	}

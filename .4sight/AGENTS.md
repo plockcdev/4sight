@@ -22,6 +22,7 @@ describe the program and its commands:
 
 - `.4sight/design.md` and `.4sight/coding.md` contain the overall design and
 coding standards.
+- `.4sight/extra_specs.md` lists additional program-wide design specifications.
 - `.4sight/main/` contains specifications for the command invoked without a
 subcommand.
 - `.4sight/subcommands/<name>/` contains specifications for a subcommand and may

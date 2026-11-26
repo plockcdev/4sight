@@ -21,6 +21,9 @@ func TestImplementPromptUsesDatabaseBodies(t *testing.T) {
 		{dir: "subcommands/spec/subcommands/implement/subcommands/prompt", name: "cmd.md", body: "prompt from db\n"},
 		{dir: "", name: "coding.md", body: "coding from db\n"},
 		{dir: "schemas", name: "dolt_spec.md", body: "should not appear as code spec\n"},
+		{dir: "", name: "extra_specs.md", body: "- `policies/audio.md`\n"},
+		{dir: "policies", name: "audio.md", body: "audio policy from db\n"},
+		{dir: "subcommands/spec/assets", name: "example.md", body: "asset should not appear\n"},
 	}}
 
 	var out bytes.Buffer
@@ -40,6 +43,9 @@ func TestImplementPromptUsesDatabaseBodies(t *testing.T) {
 		"spec design from db",
 		"----- SPEC .4sight/subcommands/spec/subcommands/implement/subcommands/prompt/cmd.md -----",
 		"prompt from db",
+		"----- SPEC .4sight/extra_specs.md -----",
+		"----- SPEC .4sight/policies/audio.md -----",
+		"audio policy from db",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q: %q", want, got)
@@ -50,6 +56,9 @@ func TestImplementPromptUsesDatabaseBodies(t *testing.T) {
 	}
 	if strings.Contains(got, "should not appear as code spec") {
 		t.Fatalf("included schema body as code spec: %q", got)
+	}
+	if strings.Contains(got, "asset should not appear") {
+		t.Fatalf("included text asset as code spec: %q", got)
 	}
 	if !strings.Contains(got, "Read these database schema specifications:") {
 		t.Fatalf("missing schemas section: %q", got)
@@ -86,6 +95,16 @@ func TestImplementPromptAllowsMissingSchemasDir(t *testing.T) {
 	}
 	if strings.Contains(got, ".4sight/schemas/") {
 		t.Fatalf("unexpected schema path: %q", got)
+	}
+}
+
+func TestResolveReviewPathAcceptsAdditionalSpec(t *testing.T) {
+	dir, name, err := resolveReviewPath(".4sight/policies/audio.md")
+	if err != nil || dir != "policies" || name != "audio.md" {
+		t.Fatalf("resolve additional spec: dir=%q name=%q err=%v", dir, name, err)
+	}
+	if _, _, err := resolveReviewPath(".4sight/../../outside.md"); err == nil {
+		t.Fatal("accepted path outside metadata root")
 	}
 }
 

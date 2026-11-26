@@ -18,7 +18,7 @@ var migrationGuidance string
 
 const implementPromptTemplate = `{{if .AlreadyImplemented}}There is no pending submitted change to implement. Continue only for a covered scoped direct request.
 
-{{end}}Read these design and command specification documents from the spec database to understand the application behavior. These code specification files inform application behavior; read all listed files and applicable inherited design and coding standards:
+{{end}}Read these design and command specification documents from the spec database to understand the application behavior. These code specification files inform application behavior; read all listed files and applicable inherited design and coding standards. Additional program-wide specifications apply across the program:
 {{range .CodeSpecs}}
 ----- SPEC {{.Path}} -----
 {{.Body}}{{if not (endsInNewline .Body)}}
@@ -204,7 +204,7 @@ func runImplementPrompt(metadataRoot string, st store, stdout io.Writer) error {
 	}
 	var removedCodeDocs []specDoc
 	for _, doc := range docs {
-		if isCodeSpecName(doc.Name) {
+		if doc.Dir != "schemas" && !isTextAssetDir(doc.Dir) {
 			if doc.Deleted {
 				removedCodeDocs = append(removedCodeDocs, doc)
 				continue

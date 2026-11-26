@@ -41,6 +41,18 @@ func applyInternal(cwd string, agent bool) error {
 	if info, err := os.Stat(filepath.Join(database, ".dolt")); err != nil || !info.IsDir() {
 		return fmt.Errorf("no complete internal installation at %s; run 4sight init only if the location is empty, otherwise restore or reconcile it", database)
 	}
+	metadata := filepath.Join(root, ".4sight")
+	var manifest manifestOperation
+	if !agent {
+		state, err := spec.ManifestState(metadata)
+		if err != nil {
+			return fmt.Errorf("inspect manifest tracking before upgrade: %w", err)
+		}
+		manifest = manifestOperation{metadata: metadata, state: state}
+		if err := manifest.check(); err != nil {
+			return err
+		}
+	}
 	self, err := isSelfProject(root)
 	if err != nil {
 		if !agent {
@@ -79,6 +91,18 @@ func applyInternal(cwd string, agent bool) error {
 	chains, err := validateInternal(database)
 	if err != nil {
 		return err
+	}
+	if !agent {
+		state, err := spec.ManifestState(metadata)
+		if err != nil || state != manifest.state {
+			return fmt.Errorf("manifest tracking changed while acquiring upgrade lock; retry")
+		}
+		if err := manifest.check(); err != nil {
+			return err
+		}
+		if err := manifest.create(); err != nil {
+			return err
+		}
 	}
 	if agent {
 		if err := spec.CheckImplementationReady(root); err != nil {
@@ -189,6 +213,16 @@ func applyInternal(cwd string, agent bool) error {
 	if agent {
 		fmt.Printf("internal migrations changed: %t\n", changed)
 		return nil
+	}
+	if manifest.state == "never" {
+		id, err := spec.TrackEmptyManifest(metadata)
+		if err != nil {
+			return fmt.Errorf("internal migrations complete; manifest tracking needs repair: %w", err)
+		}
+		fmt.Printf("created workspace spec change %s for additional spec manifest\n", id)
+	}
+	if err := manifest.cleanup(); err != nil {
+		return fmt.Errorf("manifest tracked but evidence cleanup failed: %w", err)
 	}
 	managedPaths := []string{filepath.Join(root, ".gitignore"), filepath.Join(root, "AGENTS.md"), filepath.Join(root, ".4sight", "AGENTS.md"), filepath.Join(root, ".4sight", "coding.md"), filepath.Join(root, ".4sight", "coding_suggestions.md")}
 	before := make([][]byte, len(managedPaths))

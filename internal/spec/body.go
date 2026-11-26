@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -13,11 +14,26 @@ func ChangeBody(cwd, changeID string, locator []string) error {
 	if err != nil {
 		return err
 	}
-	dir, name, err := resolveSpecLocation(locator)
+	dir, name, extra, err := resolveLocator(locator)
 	if err != nil {
 		return err
 	}
 	st := newDoltStore(filepath.Join(root, "db"))
+	if extra {
+		if err := st.requireLiveChangePath(changeID, "", "extra_specs.md"); err != nil {
+			return err
+		}
+		if err := st.requireLiveChangePath(changeID, dir, name); err != nil {
+			return err
+		}
+		var manifest bytes.Buffer
+		if err := st.writeChangeBody(changeID, "", "extra_specs.md", &manifest); err != nil {
+			return err
+		}
+		if err := checkExtraLocator(dir, name, manifest.String()); err != nil {
+			return err
+		}
+	}
 	return st.writeChangeBody(changeID, dir, name, os.Stdout)
 }
 
@@ -165,4 +181,19 @@ func applyUnifiedDiff(base, diff string) (string, error) {
 		result += "\n"
 	}
 	return result, nil
+}
+
+func (s *doltStore) requireLiveChangePath(changeID, dir, name string) error {
+	query := "SELECT fc.file_id FROM spec.file_changes fc JOIN spec.changes_closure a ON a.child_id=" + sqlString(changeID) + " AND a.parent_id=fc.change_id" +
+		" JOIN spec.filepaths p ON p.id=fc.filepath_id JOIN spec.dirs d ON d.id=p.dir_id" +
+		" WHERE fc.deleted=FALSE AND d.path=" + sqlString(dir) + " AND p.name=" + sqlString(name) +
+		" AND NOT EXISTS (SELECT 1 FROM spec.file_changes newer JOIN spec.changes_closure later ON later.child_id=" + sqlString(changeID) + " AND later.parent_id=newer.change_id WHERE newer.file_id=fc.file_id AND later.depth<a.depth) LIMIT 1"
+	rows, err := s.queryCSV(query)
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return fmt.Errorf("spec file %s is not present in change %s", displaySpecPath(dir, name), changeID)
+	}
+	return nil
 }

@@ -50,6 +50,9 @@ func runChangeImport(metadataRoot string, st changeImportStore, stdout, stderr i
 	if err != nil {
 		return fmt.Errorf("list workspace bodies: %w", err)
 	}
+	if err := checkTrackedManifest(metadataRoot, bodies); err != nil {
+		return err
+	}
 	planned, err := planChangeImport(metadataRoot, disk, bodies)
 	if err != nil {
 		return err
@@ -228,6 +231,11 @@ func associateRenames(planned []plannedChange) []plannedChange {
 	for _, oldIndex := range removed {
 		for _, newIndex := range added {
 			oldFile, newFile := planned[oldIndex], planned[newIndex]
+			// Membership removals are deletions, even if another added spec has
+			// identical content. A registration gets its own file identity.
+			if isAdditionalSpec(oldFile.Dir, oldFile.Name) || isAdditionalSpec(newFile.Dir, newFile.Name) {
+				continue
+			}
 			score := fileSimilarity(oldFile.OldBody, newFile.Body)
 			if score >= 0.60 {
 				candidates = append(candidates, candidate{removed: oldIndex, added: newIndex, score: score})
@@ -319,6 +327,9 @@ func maxFloat(a, b float64) float64 {
 func diskSpec(metadataRoot string, disk map[specKey]string, key specKey) (string, bool, error) {
 	if body, ok := disk[key]; ok {
 		return body, true, nil
+	}
+	if !isBuiltinSpec(key.dir, key.name) && key.dir != "schemas" && !isTextAssetDir(key.dir) {
+		return "", false, nil
 	}
 	path := filepath.Join(metadataRoot, filepath.FromSlash(key.dir), key.name)
 	body, err := os.ReadFile(path)

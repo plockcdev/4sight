@@ -83,3 +83,21 @@ func TestExportFailsWhenMissingBody(t *testing.T) {
 func ioDiscard() *bytes.Buffer {
 	return &bytes.Buffer{}
 }
+
+func TestExportAdditionalSpecUsesTrackedManifest(t *testing.T) {
+	root := newMetadata(t)
+	st := &fakeStore{specs: []importedSpec{
+		{dir: "", name: "extra_specs.md", body: "- `notes/format.md`\n"},
+		{dir: "notes", name: "format.md", body: "tracked\n"},
+		{dir: "notes", name: "other.md", body: "unregistered\n"},
+	}}
+	if err := runExport(root, []string{".4sight/notes/format.md"}, st, ioDiscard()); err != nil {
+		t.Fatal(err)
+	}
+	if err := runExport(root, []string{".4sight/notes/other.md"}, st, ioDiscard()); err == nil {
+		t.Fatal("exported an unregistered spec")
+	}
+	if err := runExport(root, []string{".4sight/../other.md"}, st, ioDiscard()); err == nil {
+		t.Fatal("accepted a path outside .4sight")
+	}
+}

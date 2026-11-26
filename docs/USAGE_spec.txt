@@ -5,3 +5,7 @@ Use `.4sight/main/cmd.md` for the main command and
 `.4sight/subcommands/build/subcommands/release/cmd.md` for a nested command.
 Place database schema specs in `.4sight/schemas/`, for example `dolt_myapp.md`.
 Code, schema, and text asset changes are imported and submitted together.
+
+List additional program-wide Markdown specifications in `.4sight/extra_specs.md`,
+one backtick-quoted path relative to `.4sight/` per Markdown list item, such as
+a list item containing `audio-formats.md`. Import the manifest and listed files together.

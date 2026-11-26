@@ -1,1 +1,3 @@
 Pass a command path and filename, for example `4sight spec export spec implement prompt cmd.md`.
+To restore the manifest or a registered additional spec, pass its project-relative path,
+for example `4sight spec export .4sight/notes/format.md`.

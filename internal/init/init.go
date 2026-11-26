@@ -58,8 +58,15 @@ func run(cwd string, source fs.FS, stdout interface{ Write([]byte) (int, error) 
 		}
 		return fmt.Errorf("4sight is already initialized at %s; run 4sight upgrade", database)
 	}
+	manifest := manifestOperation{metadata: metadata, state: "never"}
+	if err := manifest.check(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(metadata, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", metadata, err)
+	}
+	if err := manifest.create(); err != nil {
+		return err
 	}
 	if err := ensureGitignoreEntry(root, ".4sight/changes"); err != nil {
 		return err
@@ -103,6 +110,13 @@ func run(cwd string, source fs.FS, stdout interface{ Write([]byte) (int, error) 
 		if err := spec.ChangeImport(root); err != nil {
 			return fmt.Errorf("import initialized specs: %w", err)
 		}
+	}
+	state, err := spec.ManifestState(metadata)
+	if err != nil || state != "live" {
+		return fmt.Errorf("manifest tracking could not be verified: %s: %v; repair before retrying", state, err)
+	}
+	if err := manifest.cleanup(); err != nil {
+		return fmt.Errorf("manifest tracked but evidence cleanup failed: %w", err)
 	}
 	_, err = fmt.Fprintf(stdout, "initialized 4sight in %s\n", root)
 	return err

@@ -31,6 +31,9 @@ func runSyncCheck(metadataRoot string, st workspaceBodyStore, stdout io.Writer) 
 	if err != nil {
 		return fmt.Errorf("list workspace bodies: %w", err)
 	}
+	if err := checkTrackedManifest(metadataRoot, docs); err != nil {
+		return err
+	}
 	disk, err := listOnDiskCodeSpecs(metadataRoot)
 	if err != nil {
 		return err
@@ -137,7 +140,7 @@ func listOnDiskCodeSpecs(metadataRoot string) (map[specKey]string, error) {
 		if asset && !d.Type().IsRegular() && d.Type() != 0 {
 			return nil
 		}
-		if !asset && !isCodeSpecName(d.Name()) {
+		if !asset && !isBuiltinSpec(dir, d.Name()) {
 			return nil
 		}
 		body, err := os.ReadFile(path)
@@ -152,6 +155,9 @@ func listOnDiskCodeSpecs(metadataRoot string) (map[specKey]string, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list on-disk spec files under %s: %w", metadataRoot, err)
+	}
+	if err := addExtraSpecs(metadataRoot, out); err != nil {
+		return nil, err
 	}
 	if err := addOnDiskSchemaSpecs(metadataRoot, out); err != nil {
 		return nil, err

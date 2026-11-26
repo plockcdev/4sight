@@ -970,7 +970,7 @@ func printSpecChangeAuthorAgentPromptHelp() {
 }
 
 func printSpecChangeBodyHelp() {
-	fmt.Print("4sight spec body <change-id> <spec file locator>\n\nRender a specification body at the given change. The locator is the command path followed by the filename, such as `mysubcommand design.md` or `main cmd.md`.\n\nOptions:\n  -h, --help        Show this help\n")
+	fmt.Print("4sight spec body <change-id> <spec file locator>\n\nRender a specification body at the given change. The locator is the command path followed by the filename, such as `mysubcommand design.md`, `main cmd.md`, or `.4sight/extra_specs.md`.\n\nOptions:\n  -h, --help        Show this help\n")
 }
 
 func printSpecChangeListHelp() {
@@ -1090,7 +1090,7 @@ func printSpecChangeReviewShowHelp() {
 }
 
 func printSpecExportHelp() {
-	fmt.Print(`4sight spec export <command...> <file>
+	fmt.Print(`4sight spec export <command...> <file> | <.4sight/path>
 
 Write a specification body from the spec database onto disk, overwriting
 the on-disk file.
@@ -1130,7 +1130,7 @@ are ignored.
 
 Prints two sections. The import section shows "4sight spec change import"
 when any spec differs, which overwrites the database from disk. The
-export section lists "4sight spec export <command...> <file>" for each
+export section lists "4sight spec export <command...> <file> | <.4sight/path>" for each
 workspace body that differs from disk.
 
 This command takes no arguments.
