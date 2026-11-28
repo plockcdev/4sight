@@ -37,25 +37,26 @@ func TestImplementPromptUsesDatabaseBodies(t *testing.T) {
 	for _, want := range []string{
 		"----- SPEC .4sight/coding.md -----",
 		"coding from db",
-		"----- SPEC .4sight/main/design.md -----",
-		"main design from db",
-		"----- SPEC .4sight/subcommands/spec/design.md -----",
-		"spec design from db",
-		"----- SPEC .4sight/subcommands/spec/subcommands/implement/subcommands/prompt/cmd.md -----",
-		"prompt from db",
-		"----- SPEC .4sight/extra_specs.md -----",
-		"----- SPEC .4sight/policies/audio.md -----",
-		"audio policy from db",
+		".4sight/main/design.md",
+		".4sight/subcommands/spec/design.md",
+		".4sight/subcommands/spec/subcommands/implement/subcommands/prompt/cmd.md",
+		".4sight/extra_specs.md",
+		".4sight/policies/audio.md",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q: %q", want, got)
 		}
 	}
+	for _, excluded := range []string{"main design from db", "spec design from db", "prompt from db", "audio policy from db"} {
+		if strings.Contains(got, excluded) {
+			t.Fatalf("embedded unrelated code body %q", excluded)
+		}
+	}
 	if strings.Contains(got, "disk stale") {
 		t.Fatalf("used on-disk spec instead of db: %q", got)
 	}
-	if strings.Contains(got, "should not appear as code spec") {
-		t.Fatalf("included schema body as code spec: %q", got)
+	if !strings.Contains(got, "should not appear as code spec") {
+		t.Fatalf("missing schema body: %q", got)
 	}
 	if strings.Contains(got, "asset should not appear") {
 		t.Fatalf("included text asset as code spec: %q", got)
@@ -63,8 +64,8 @@ func TestImplementPromptUsesDatabaseBodies(t *testing.T) {
 	if !strings.Contains(got, "Read these database schema specifications:") {
 		t.Fatalf("missing schemas section: %q", got)
 	}
-	if !strings.Contains(got, ".4sight/schemas/dolt_4sight_migration.md") {
-		t.Fatalf("missing migration schema: %q", got)
+	if strings.Contains(got, ".4sight/schemas/dolt_4sight_migration.md") {
+		t.Fatalf("included disk-only schema: %q", got)
 	}
 	if !strings.Contains(got, ".4sight/schemas/dolt_spec.md") {
 		t.Fatalf("missing spec schema: %q", got)
@@ -123,11 +124,11 @@ func TestImplementPromptOmitsDiskOnlySpecs(t *testing.T) {
 }
 
 func TestMigrationGuidanceMatchesSource(t *testing.T) {
-	source, err := os.ReadFile("../../.4sight/subcommands/migrate/design.md")
+	source, err := os.ReadFile("../../.4sight/conventions/database_migrations.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(source) != migrationGuidance {
+	if strings.Split(string(source), "## Application lifecycle")[0] != migrationGuidance {
 		t.Fatal("embedded migration guidance differs from source design")
 	}
 	root := newMetadata(t)

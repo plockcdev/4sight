@@ -1,4 +1,46 @@
-# migrations
+# Database migrations
+
+Maintain one parent-linked migration chain for each database. The first entry
+creates the database. Each later SQL entry changes the schema or data from its
+parent. A final `.delete` entry may retire the database; it is not SQL and has
+no successor.
+
+Keep a durable history for each database, recording the ID and SHA-256 digest
+of each applied SQL migration. Histories for several databases may reside in a
+separate migrations database managed by the component that applies them.
+Before preparing or applying migrations, verify that the recorded history is a
+complete prefix of the chain and that every digest matches the corresponding
+SQL file. Stop if an entry is missing, unexpected, changed, or conflicting.
+Preserve applied migrations. Reconcile incomplete or conflicting unapplied
+entries before continuing.
+
+For existing histories without digests, adopt the migration files on disk as
+truthful and record their digests only for entries established as applied by
+the existing history. Stop if that history cannot be reconciled with the chain.
+
+For each managed application database, 4sight stores the target migration ID
+with the submitted change and derives the current migration from applied history.
+Migration files are the chain and SQL source; do not use filesystem migration
+pointers. A schema change requiring no SQL retains the existing target. The
+migration ID required by application code identifies the chain version built
+into that code. A runtime application may manage a separate migrations database
+with distinct histories for all its databases; it does not depend on 4sight's
+bookkeeping.
+
+When a new ID collides, generate another random suffix. If multiple entries
+have the same parent, stop and reconcile the fork. Stop with a clear error when
+the four-digit sequence is exhausted; never wrap or reuse an ID.
+
+If an interrupted migration's outcome is uncertain, stop for repair rather
+than replaying it blindly. Serialize migrations and database access, and
+revalidate the history and target before applying changes.
+
+## 4sight-managed migration design
+
+This section governs 4sight-managed migrations for its internal databases and
+for application working databases, regardless of application convention opt-out.
+4sight migrates its internal databases from chains embedded in its binary.
+Application runtime migration behavior is specified separately below.
 
 Migrations are in charge of the schema state of the database by applying
 sql files in sequence to align the db with the current implemented state of the code.
@@ -13,7 +55,7 @@ matures and feature are added or taken away.  These changes are driven by
 schema spec changes.  To update the db from empty to each successive version
 of the schema, we call these "migrations".
 
-## Schema changes without SQL
+### Schema changes without SQL
 
 A live schema body can change without changing the required database structure.
 The implemented spec pointer associates each live schema identity and body at
@@ -42,9 +84,9 @@ On retry, derive the same association from the implemented pointer and recorded
 chain. A prepared but unapplied migration is not an applied association. Verify
 its identity, contents and chain state before reusing it. Never alter an applied migration to update its schema metadata.
 
-## file layout
+### file layout
 
-### migrations
+#### migrations
 
 Ordinary migration files are SQL scripts. A retirement migration is a separate
 `.delete` chain entry with no SQL file, as specified below.
@@ -90,13 +132,12 @@ Files in that dir, db_type example is "dolt", db_name example is "myapp":
 - `<dbtype>_<dbname>/<id>-<parent_id>.sql`
 - `<dbtype>_<dbname>/<id>-<parent_id>.delete` (retirement only)
 
-The shared database migration convention governs chain validation, applied
-history, and target selection. The first migration is always
+The first migration is always
 `00000000-00000000.sql` and creates the database. Use the existing files as the
 baseline when adopting the convention. Legacy `current` and `submitted` links
 are not authoritative; derive applied state from validated tracking history.
 
-## Database migration state tracking
+### Database migration state tracking
 
 The `4sight_migration` database contains a tracking table per database. Its
 schema specifies application and internal tracking records. `init` and `upgrade`
@@ -105,7 +146,7 @@ application chains, including 4sight's own chains when it develops itself.
 The spec database records each submitted change's targets. Runtime commands
 never write internal migration SQL files to projects.
 
-## Removed databases
+### Removed databases
 
 A submitted deletion of a managed application schema retires its database if
 it was created; a
@@ -150,3 +191,4 @@ if only the original exists, perform the move; if only the trash name exists,
 finish recording it. If both exist or both are absent, stop and report the
 unexpected state. Never claim a
 retirement complete until all its effects are recorded.
+

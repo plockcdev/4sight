@@ -19,6 +19,7 @@ func TestUpgradePriorInternalDatabase(t *testing.T) {
 		t.Skip("dolt is unavailable")
 	}
 	root := filepath.Join(t.TempDir(), "application")
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, ".4sight", "conventions"), 0755) })
 	database := filepath.Join(root, ".4sight", "db")
 	if err := os.MkdirAll(database, 0755); err != nil {
 		t.Fatal(err)
@@ -89,13 +90,34 @@ func TestUpgradePriorInternalDatabase(t *testing.T) {
 		t.Fatalf("repeat upgrade: %v", err)
 	}
 	manifest := filepath.Join(root, ".4sight", "extra_specs.md")
+	body, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	without := strings.Replace(string(body), "- `conventions/database.md`\n", "", 1)
+	if without == string(body) {
+		t.Fatal("initial upgrade omitted database convention")
+	}
+	if err := os.WriteFile(manifest, []byte(without), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := spec.ChangeImport(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := Upgrade(root); err != nil {
+		t.Fatalf("upgrade after opt-out: %v", err)
+	}
+	body, err = os.ReadFile(manifest)
+	if err != nil || strings.Contains(string(body), "`conventions/database.md`") {
+		t.Fatalf("upgrade restored opt-out: %q %v", body, err)
+	}
 	if err := os.WriteFile(manifest, []byte("- `unimported.md`\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if err := Upgrade(root); err == nil || !strings.Contains(err.Error(), "unimported") {
 		t.Fatalf("upgrade accepted unimported manifest: %v", err)
 	}
-	body, err := os.ReadFile(manifest)
+	body, err = os.ReadFile(manifest)
 	if err != nil || string(body) != "- `unimported.md`\n" {
 		t.Fatalf("upgrade changed unimported manifest: %q %v", body, err)
 	}
@@ -201,6 +223,7 @@ func TestInitPreservesDirtyWorkspaceAndRejectsExisting(t *testing.T) {
 		t.Skip("dolt unavailable")
 	}
 	root := filepath.Join(t.TempDir(), "application")
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, ".4sight", "conventions"), 0755) })
 	if out, err := exec.Command("git", "init", root).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
 	}

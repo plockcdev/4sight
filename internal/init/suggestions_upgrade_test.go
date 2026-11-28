@@ -44,6 +44,16 @@ func TestSuggestionsIntentRejectsUnsafeFiles(t *testing.T) {
 	if err != nil || string(body) != "test\n" {
 		t.Fatalf("written file %q: %v", body, err)
 	}
+	if err := os.Chmod(path, 0751); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeUpgradeFile(path, "updated\n"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0751 {
+		t.Fatalf("permissions after update: %v %v", info, err)
+	}
 }
 
 func TestEnsureManagedEntries(t *testing.T) {

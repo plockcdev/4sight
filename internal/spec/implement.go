@@ -18,12 +18,13 @@ var migrationGuidance string
 
 const implementPromptTemplate = `{{if .AlreadyImplemented}}There is no pending submitted change to implement. Continue only for a covered scoped direct request.
 
-{{end}}Read these design and command specification documents from the spec database to understand the application behavior. These code specification files inform application behavior; read all listed files and applicable inherited design and coding standards. Additional program-wide specifications apply across the program, except that the 4sight-owned coding suggestions apply only as directed by coding.md, subject to its overrides; registration alone does not make them applicable:
-{{range .CodeSpecs}}
+{{end}}Read these design and command specification documents from the spec database to understand the application behavior. These code specification files inform application behavior; read applicable inherited design and coding standards. Additional program-wide specifications apply across the program, except that the 4sight-owned coding suggestions apply only as directed by coding.md, subject to its overrides; registration alone does not make them applicable:
+{{range .CodeSpecs}}{{if .Embed}}
 ----- SPEC {{.Path}} -----
 {{.Body}}{{if not (endsInNewline .Body)}}
 {{end}}----- END SPEC -----
-{{end}}{{if .RemovedCodeSpecs}}
+{{else}}- {{.Path}}
+{{end}}{{end}}{{if .RemovedCodeSpecs}}
 These code specs were removed (their workspace bodies are empty):
 {{range .RemovedCodeSpecs}}- {{.}}
 {{end}}{{end}}
@@ -31,16 +32,19 @@ Read these database schema specifications:
 Group the schemas by database type:
 {{range .SchemaGroups}}
 {{.DBType}}:
-{{range .Paths}}- {{.}}
+{{range .Specs}}
+----- SPEC {{.Path}} -----
+{{.Body}}{{if not (endsInNewline .Body)}}
+{{end}}----- END SPEC -----
 {{end}}{{end}}
-{{if .CompositeDiffPath}}Read the composite diff at {{.CompositeDiffPath}} to inspect path changes, deletions, text asset changes, and rename/copy relationship metadata. Text assets are omitted from the spec list; read relevant text asset files from disk.
+{{if .CompositeDiffPath}}Read the composite diff at {{.CompositeDiffPath}} and full current bodies of changed specs; identify removed and renamed paths there. Read applicable parent design and coding files, directly applicable specs, requirements dependencies, and additional program-wide specs. Evaluate affected descendant designs when a higher-scope design changes. Select context from the user request for scoped implementation even when the diff is empty. Text assets are omitted from the spec list; read relevant text asset files from disk.
 {{end}}
 The following is 4sight's migration guidance, not an application spec. Read it when preparing migrations:
 
 ----- 4SIGHT MIGRATION GUIDANCE -----
 {{.MigrationGuidance}}----- END 4SIGHT MIGRATION GUIDANCE -----
 
-Follow applicable coding standards, including referenced standards and command-path overrides, unless directly instructed otherwise by the user.
+Follow applicable coding standards, including referenced standards and command-path overrides, unless directly instructed otherwise by the user. Inspect requirements dependencies referenced by Markdown links or backtick-quoted project-relative paths, distinguishing requirements from examples, output paths and other mentions. Verify each dependency is a managed spec at the submitted pointer or a tracked text asset as appropriate; a local file alone is insufficient. Stop and report missing or unmanaged dependencies.
 
 For a direct implementation request that does not explicitly request spec implementation, compare the request with the applicable submitted code and schema specs. Reject it if the submitted specs do not cover it and explain that relevant spec changes must be submitted first. Otherwise implement and verify only the requested scope, even if the submitted change is already implemented. Do not edit or import specs. Do not follow the full implementation task list below; the explicit code-only and schema-only restrictions still apply. Stop if the work depends on a pending schema migration or cannot be safely separated from other submitted work. Never mark a submitted change implemented unless all required work and verification are complete.
 
@@ -82,13 +86,14 @@ Ensure each current internal database migration ID is embedded in the binary and
 `
 
 type promptCodeSpec struct {
-	Path string
-	Body string
+	Path  string
+	Body  string
+	Embed bool
 }
 
 type promptSchemaGroup struct {
 	DBType string
-	Paths  []string
+	Specs  []promptCodeSpec
 }
 
 type implementPromptData struct {
@@ -187,7 +192,7 @@ func runImplementPrompt(metadataRoot string, st store, stdout io.Writer) error {
 		data.AlreadyImplemented = implemented == submitted
 		if diffStore, ok := st.(interface {
 			compositeDiff(from, to string) (string, error)
-		}); ok && !data.AlreadyImplemented {
+		}); ok {
 			diff, err := diffStore.compositeDiff(implemented, submitted)
 			if err != nil {
 				return fmt.Errorf("render submitted composite diff: %w", err)
@@ -212,8 +217,14 @@ func runImplementPrompt(metadataRoot string, st store, stdout io.Writer) error {
 				continue
 			}
 			data.CodeSpecs = append(data.CodeSpecs, promptCodeSpec{
-				Path: displaySpecPath(doc.Dir, doc.Name),
-				Body: doc.Body,
+				Path:  displaySpecPath(doc.Dir, doc.Name),
+				Embed: doc.Dir == "" && (doc.Name == "design.md" || doc.Name == "coding.md"),
+				Body: func() string {
+					if doc.Dir == "" && (doc.Name == "design.md" || doc.Name == "coding.md") {
+						return doc.Body
+					}
+					return ""
+				}(),
 			})
 		}
 	}
@@ -225,23 +236,24 @@ func runImplementPrompt(metadataRoot string, st store, stdout io.Writer) error {
 	}
 	slices.Sort(data.RemovedCodeSpecs)
 
-	schemas, err := listSchemaSpecs(filepath.Join(metadataRoot, "schemas"))
-	if err != nil {
-		return err
-	}
-
 	projectRoot := filepath.Dir(metadataRoot)
 	data.ProjectIdentity = implementationProjectIdentity(projectRoot)
+	var schemas []specDoc
+	for _, doc := range docs {
+		if doc.Dir == "schemas" && !doc.Deleted {
+			schemas = append(schemas, doc)
+		}
+	}
+	slices.SortFunc(schemas, func(a, b specDoc) int { return strings.Compare(a.Name, b.Name) })
 	lastType := ""
 	for _, schema := range schemas {
-		base := filepath.Base(schema)
-		dbType, _, _ := strings.Cut(base, "_")
+		dbType, _, _ := strings.Cut(schema.Name, "_")
 		if dbType != lastType {
 			data.SchemaGroups = append(data.SchemaGroups, promptSchemaGroup{DBType: dbType})
 			lastType = dbType
 		}
 		group := &data.SchemaGroups[len(data.SchemaGroups)-1]
-		group.Paths = append(group.Paths, relFromProject(projectRoot, schema))
+		group.Specs = append(group.Specs, promptCodeSpec{Path: displaySpecPath(schema.Dir, schema.Name), Body: schema.Body})
 	}
 	tmpl, err := template.New("implement-prompt").Funcs(template.FuncMap{
 		"endsInNewline": func(value string) bool { return strings.HasSuffix(value, "\n") },

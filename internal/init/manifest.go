@@ -2,15 +2,34 @@ package init
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	intentpkg "foursight.dev/4sight/internal/intent"
 )
 
 // manifestOperation uses a hard link as independent evidence of the file we
 // created. Its intent and evidence survive interruption until tracking succeeds.
-const initialManifest = "- `coding_suggestions.md`\n- `conventions/database_migrations.md`\n"
+var initialManifest = makeInitialManifest()
+
+func makeInitialManifest() string {
+	var body strings.Builder
+	body.WriteString("- `coding_suggestions.md`\n")
+	if err := fs.WalkDir(embedded, "assets/conventions", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() {
+			fmt.Fprintf(&body, "- `%s`\n", strings.TrimPrefix(path, "assets/"))
+		}
+		return nil
+	}); err != nil {
+		panic(err)
+	}
+	return body.String()
+}
 
 type manifestOperation struct{ metadata, state string }
 

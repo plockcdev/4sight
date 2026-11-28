@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"foursight.dev/4sight/internal/conventions"
 )
 
 func Export(cwd string, loc []string) error {
@@ -39,7 +41,17 @@ func runExport(metadataRoot string, loc []string, st store, stdout io.Writer) er
 	if !ok {
 		return fmt.Errorf("spec body %s is not in the database", displaySpecPath(dirRel, name))
 	}
-	path, err := writeSpecFile(metadataRoot, dirRel, name, body)
+	var path string
+	write := func() error {
+		var writeErr error
+		path, writeErr = writeSpecFile(metadataRoot, dirRel, name, body)
+		return writeErr
+	}
+	if dirRel == "conventions" || len(dirRel) > len("conventions/") && dirRel[:len("conventions/")] == "conventions/" {
+		err = conventions.WithWritable(filepath.Dir(metadataRoot), write)
+	} else {
+		err = write()
+	}
 	if err != nil {
 		return err
 	}

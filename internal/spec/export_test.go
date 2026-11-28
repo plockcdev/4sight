@@ -101,3 +101,36 @@ func TestExportAdditionalSpecUsesTrackedManifest(t *testing.T) {
 		t.Fatal("accepted a path outside .4sight")
 	}
 }
+
+func TestExportConventionRestoresPermissions(t *testing.T) {
+	root := newMetadata(t)
+	dir := filepath.Join(root, "conventions")
+	writeFile(t, filepath.Join(dir, "example.md"), "old\n")
+	t.Cleanup(func() { _ = os.Chmod(dir, 0755) })
+	if err := os.Chmod(dir, 0555); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(dir, "example.md"), 0444); err != nil {
+		t.Fatal(err)
+	}
+	st := &fakeStore{specs: []importedSpec{
+		{dir: "", name: "extra_specs.md", body: "- `conventions/example.md`\n"},
+		{dir: "conventions", name: "example.md", body: "updated\n"},
+	}}
+	if err := runExport(root, []string{".4sight/conventions/example.md"}, st, ioDiscard()); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "example.md"))
+	if err != nil || string(data) != "updated\n" {
+		t.Fatalf("body %q: %v", data, err)
+	}
+	for _, path := range []string{dir, filepath.Join(dir, "example.md")} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm()&0222 != 0 {
+			t.Fatalf("writable %s: %v", path, info.Mode())
+		}
+	}
+}

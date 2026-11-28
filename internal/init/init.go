@@ -10,8 +10,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"foursight.dev/4sight/internal/conventions"
 	"foursight.dev/4sight/internal/spec"
 )
 
@@ -98,8 +100,17 @@ func run(cwd string, source fs.FS, stdout interface{ Write([]byte) (int, error) 
 			return err
 		}
 	}
+	lock, err := os.OpenFile(filepath.Join(database, ".4sight-preflight.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return fmt.Errorf("open initialization lock: %w", err)
+	}
+	defer func() { _ = lock.Close() }()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return fmt.Errorf("lock initialization: %w", err)
+	}
+	defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
 
-	if err := setupManagedFiles(root, metadata, source); err != nil {
+	if err := conventions.WithWritable(root, func() error { return setupManagedFiles(root, metadata, source) }); err != nil {
 		return err
 	}
 	workspaceRows, err := (doltBootstrap{dataDir: database}).queryCSV("SELECT workspace_change_id FROM spec.current_changes WHERE singleton = 1")
@@ -156,9 +167,8 @@ func setupManagedFilesWithSuggestions(root, metadata string, source fs.FS, sugge
 		{"4sight_AGENTS.md", filepath.Join(metadata, "AGENTS.md"), false},
 		{"coding.md", filepath.Join(metadata, "coding.md"), true},
 		{"coding_suggestions.md", filepath.Join(metadata, "coding_suggestions.md"), false},
-		{"conventions/database_migrations.md", filepath.Join(metadata, "conventions", "database_migrations.md"), false},
 	} {
-		if (item.name == "coding_suggestions.md" || item.name == "conventions/database_migrations.md") && !suggestions {
+		if item.name == "coding_suggestions.md" && !suggestions {
 			continue
 		}
 		if item.preserve {
@@ -177,6 +187,34 @@ func setupManagedFilesWithSuggestions(root, metadata string, source fs.FS, sugge
 		}
 		if err := os.WriteFile(item.target, body, 0o644); err != nil {
 			return fmt.Errorf("write %s: %w", item.target, err)
+		}
+	}
+	if suggestions {
+		if err := fs.WalkDir(source, "assets/conventions", func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			if !entry.Type().IsRegular() {
+				return fmt.Errorf("unsafe convention asset %s", path)
+			}
+			rel := strings.TrimPrefix(path, "assets/")
+			target := filepath.Join(metadata, filepath.FromSlash(rel))
+			body, err := fs.ReadFile(source, path)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(target, body, 0o644); err != nil {
+				return err
+			}
+			return nil
+		}); err != nil {
+			return fmt.Errorf("install conventions: %w", err)
 		}
 	}
 	return nil

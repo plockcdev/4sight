@@ -2,20 +2,12 @@ package spec
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestApplicationLifecycleGuidanceInPrompts(t *testing.T) {
-	source, err := os.ReadFile("../../.4sight/subcommands/spec/subcommands/change/subcommands/author/assets/application-database-lifecycle.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(source) != applicationDatabaseLifecycle {
-		t.Fatal("embedded lifecycle guidance differs from source")
-	}
 	root := newMetadata(t)
 	store := setupChangeImportDB(t, root)
 	var out, stderr bytes.Buffer
@@ -26,7 +18,7 @@ func TestApplicationLifecycleGuidanceInPrompts(t *testing.T) {
 	if err := runChangeAuthorPrompt(root, store, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{applicationDatabaseLifecycle, "different migration design", "explicitly excludes migration support", "registration alone does not make them applicable", "put project-specific overrides in .4sight/coding.md", "remove their manifest entry"} {
+	for _, want := range []string{"database migration convention", "explicit exclusion", "registration alone does not make them applicable", "put project-specific overrides in .4sight/coding.md", "remove their manifest entry"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("author prompt missing %q", want)
 		}
@@ -40,7 +32,7 @@ func TestApplicationLifecycleGuidanceInPrompts(t *testing.T) {
 	if err := runChangeReviewPrompt(root, store, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{applicationDatabaseLifecycle, "established alternative", "explicit exclusion of migration support", "registration alone does not make them applicable", "put project-specific overrides in .4sight/coding.md", "remove their manifest entry"} {
+	for _, want := range []string{"database migration convention", "established alternative", "explicit exclusion of migration support", "registration alone does not make them applicable", "put project-specific overrides in .4sight/coding.md", "remove their manifest entry"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("review prompt missing %q", want)
 		}

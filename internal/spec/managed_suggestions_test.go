@@ -49,3 +49,47 @@ func TestManagedSuggestionsTargetedChangeAndRetry(t *testing.T) {
 		t.Fatalf("no-op: %q %v", noop, err)
 	}
 }
+
+func TestManagedConventionBodiesAndRegistrationHistory(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "db"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	store := setupChangeImportDB(t, root)
+	seedWorkspaceBody(t, store, "", "design.md", "unrelated\n")
+	state, err := ManagedSuggestionsState(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := ManagedSuggestionsNextID(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies := map[string]string{"extra_specs.md": "- `conventions/database.md`\n- `conventions/database_migrations.md`\n", "coding_suggestions.md": "suggestions\n", "conventions/database.md": "database\n", "conventions/database_migrations.md": "migrations\n"}
+	if got, err := TrackManagedConventionBodies(root, state.Workspace, id, bodies); err != nil || got != id {
+		t.Fatalf("track %q: %v", got, err)
+	}
+	if ok, err := ManagedConventionBodiesRecorded(root, state.Workspace, id, bodies); err != nil || !ok {
+		t.Fatalf("recorded %v: %v", ok, err)
+	}
+	history, err := ConventionRegistrationHistory(root, "conventions/database.md")
+	if err != nil || !history {
+		t.Fatalf("history %v: %v", history, err)
+	}
+	next, err := ManagedSuggestionsNextID(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(bodies, "conventions/database.md")
+	bodies["extra_specs.md"] = "- `conventions/database_migrations.md`\n"
+	if got, err := TrackManagedConventionBodies(root, id, next, bodies); err != nil || got != next {
+		t.Fatalf("remove registration %q: %v", got, err)
+	}
+	history, err = ConventionRegistrationHistory(root, "conventions/database.md")
+	if err != nil || !history {
+		t.Fatalf("removed registration history %v: %v", history, err)
+	}
+	if ok, err := ManagedConventionBodiesRecorded(root, state.Workspace, id, bodies); err != nil || ok {
+		t.Fatalf("accepted unrelated workspace %v: %v", ok, err)
+	}
+}

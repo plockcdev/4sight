@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"foursight.dev/4sight/internal/conventions"
 	intentpkg "foursight.dev/4sight/internal/intent"
 	"foursight.dev/4sight/internal/migrate"
 	"foursight.dev/4sight/internal/spec"
@@ -217,7 +218,12 @@ func applyInternal(cwd string, agent bool) error {
 	oldSuggestions, _ := os.ReadFile(filepath.Join(metadata, "coding_suggestions.md"))
 	oldManifest, _ := os.ReadFile(filepath.Join(metadata, "extra_specs.md"))
 	oldConvention, _ := os.ReadFile(filepath.Join(metadata, "conventions", "database_migrations.md"))
-	id, err := updateManagedSuggestions(metadata)
+	var id string
+	err = conventions.WithWritable(root, func() error {
+		var updateErr error
+		id, updateErr = updateManagedSuggestions(metadata)
+		return updateErr
+	})
 	if err != nil {
 		return fmt.Errorf("internal migrations complete; managed specifications need repair: %w", err)
 	}
