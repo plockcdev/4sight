@@ -1,6 +1,7 @@
 package init
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,8 +10,8 @@ import (
 )
 
 // These IDs identify the final migrations embedded in this binary.
-const expectedMigrationID = "00022367"
-const expectedSpecID = "00113758"
+const expectedMigrationID = "00036541"
+const expectedSpecID = "00124567"
 
 // Preflight validates the internal databases without changing them.
 func Preflight(cwd string) error {
@@ -44,6 +45,7 @@ type internalChain struct {
 	name, expected string
 	migrations     []embeddedMigration
 	applied        int
+	legacy         bool
 }
 
 func preflightDatabase(database string) error {
@@ -73,7 +75,7 @@ func acquireDatabase(database string, allowOlder bool) (func(), error) {
 		return nil, err
 	}
 	for _, c := range chains {
-		if !allowOlder && c.applied != len(c.migrations) {
+		if !allowOlder && (c.legacy || c.applied != len(c.migrations)) {
 			release()
 			return nil, fmt.Errorf("internal database %s requires an upgrade; run 4sight upgrade", c.name)
 		}
@@ -102,12 +104,21 @@ func validateInternal(database string) ([]internalChain, error) {
 		if e != nil || !exists {
 			return nil, fmt.Errorf("tracking table for %s at %s is missing or inaccessible; restore or reconcile the installation before proceeding", c.name, database)
 		}
-		rows, e = store.queryCSV("SELECT id, time FROM 4sight_migration." + c.name)
+		columns, e := store.queryCSV("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = '4sight_migration' AND table_name = '" + c.name + "' AND column_name = 'sha256'")
+		if e != nil || len(columns) != 1 || len(columns[0]) != 1 {
+			return nil, fmt.Errorf("inspect %s digest storage: %v", c.name, e)
+		}
+		c.legacy = columns[0][0] == "0"
+		query := "SELECT id, time FROM 4sight_migration." + c.name
+		if !c.legacy {
+			query = "SELECT id, time, COALESCE(sha256, '') FROM 4sight_migration." + c.name
+		}
+		rows, e = store.queryCSV(query)
 		if e != nil {
 			return nil, fmt.Errorf("read %s migration history: %w", c.name, e)
 		}
 		for _, row := range rows {
-			if len(row) != 2 {
+			if len(row) != 2 && len(row) != 3 {
 				return nil, fmt.Errorf("%s migration history has malformed rows; restore or reconcile it", c.name)
 			}
 			if _, err := time.Parse("2006-01-02 15:04:05", row[1]); err != nil {
@@ -119,6 +130,26 @@ func validateInternal(database string) ([]internalChain, error) {
 			return nil, err
 		}
 
+		if !c.legacy {
+			byID := make(map[string]string)
+			for _, row := range rows {
+				byID[row[0]] = row[2]
+			}
+			for _, m := range c.migrations[:c.applied] {
+				body, err := embedded.ReadFile("migrations/dolt_" + c.name + "/" + m.name)
+				if err != nil {
+					return nil, err
+				}
+				digest := fmt.Sprintf("%x", sha256.Sum256(body))
+				if byID[m.id] == "" {
+					c.legacy = true
+					continue
+				}
+				if byID[m.id] != digest {
+					return nil, fmt.Errorf("%s migration %s digest differs from embedded SQL; restore or reconcile history", c.name, m.id)
+				}
+			}
+		}
 	}
 	return chains, nil
 }

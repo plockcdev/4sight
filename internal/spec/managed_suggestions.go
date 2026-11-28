@@ -7,8 +7,8 @@ import (
 
 // ManagedSuggestions describes the two workspace bodies maintained by upgrade.
 type ManagedSuggestions struct {
-	Workspace             string
-	Manifest, Suggestions *string
+	Workspace                         string
+	Manifest, Suggestions, Convention *string
 }
 
 // ManagedSuggestionsState reads the workspace without consulting disk.
@@ -36,7 +36,7 @@ func ManagedSuggestionsState(metadata string) (ManagedSuggestions, error) {
 	}
 	var docs []specDoc
 	if has["files.dir_id"] {
-		rows, e := st.queryCSV("SELECT d.path, f.name, b.body FROM spec.bodies b JOIN spec.files f ON f.id=b.file_id JOIN spec.dirs d ON d.id=f.dir_id WHERE b.state='workspace' AND d.path='' AND f.name IN ('extra_specs.md','coding_suggestions.md')")
+		rows, e := st.queryCSV("SELECT d.path, f.name, b.body FROM spec.bodies b JOIN spec.files f ON f.id=b.file_id JOIN spec.dirs d ON d.id=f.dir_id WHERE b.state='workspace' AND ((d.path='' AND f.name IN ('extra_specs.md','coding_suggestions.md')) OR (d.path='conventions' AND f.name='database_migrations.md'))")
 		if e != nil {
 			return result, e
 		}
@@ -52,10 +52,17 @@ func ManagedSuggestionsState(metadata string) (ManagedSuggestions, error) {
 		}
 	}
 	for _, doc := range docs {
-		if doc.Dir != "" || doc.Deleted {
+		if doc.Deleted {
 			continue
 		}
 		body := doc.Body
+		if doc.Dir == "conventions" && doc.Name == "database_migrations.md" {
+			result.Convention = &body
+			continue
+		}
+		if doc.Dir != "" {
+			continue
+		}
 		switch doc.Name {
 		case "extra_specs.md":
 			result.Manifest = &body
@@ -67,7 +74,7 @@ func ManagedSuggestionsState(metadata string) (ManagedSuggestions, error) {
 }
 
 // TrackManagedSuggestions records only the two supplied bodies at the expected workspace.
-func TrackManagedSuggestions(metadata, expectedParent, expectedID, manifestBody, suggestionsBody string) (string, error) {
+func TrackManagedSuggestions(metadata, expectedParent, expectedID, manifestBody, suggestionsBody, conventionBody string) (string, error) {
 	state, err := ManagedSuggestionsState(metadata)
 	if err != nil {
 		return "", err
@@ -78,24 +85,24 @@ func TrackManagedSuggestions(metadata, expectedParent, expectedID, manifestBody,
 	st := newDoltStore(filepath.Join(metadata, "db"))
 	var changes []plannedChange
 	for _, item := range []struct {
-		name, body string
-		old        *string
-	}{{"extra_specs.md", manifestBody, state.Manifest}, {"coding_suggestions.md", suggestionsBody, state.Suggestions}} {
-		body := normalizeTrackedBody("", item.name, item.body)
+		dir, name, body string
+		old             *string
+	}{{"", "extra_specs.md", manifestBody, state.Manifest}, {"", "coding_suggestions.md", suggestionsBody, state.Suggestions}, {"conventions", "database_migrations.md", conventionBody, state.Convention}} {
+		body := normalizeTrackedBody(item.dir, item.name, item.body)
 		old := ""
 		if item.old != nil {
-			old = normalizeTrackedBody("", item.name, *item.old)
+			old = normalizeTrackedBody(item.dir, item.name, *item.old)
 			if old == body {
 				continue
 			}
 		}
-		path := specRelPath("", item.name)
+		path := specRelPath(item.dir, item.name)
 		oldPath := path
 		if item.old == nil {
 			oldPath = "/dev/null"
 		}
 		add, del := lineChangeCounts(old, body)
-		changes = append(changes, plannedChange{Name: item.name, Path: path, Body: body, OldBody: old, Diff: unifiedDiffPaths(oldPath, path, old, body), Summary: fmt.Sprintf("+%d/-%d", add, del)})
+		changes = append(changes, plannedChange{Dir: item.dir, Name: item.name, Path: path, Body: body, OldBody: old, Diff: unifiedDiffPaths(oldPath, path, old, body), Summary: fmt.Sprintf("+%d/-%d", add, del)})
 	}
 	if len(changes) == 0 {
 		return "", nil
@@ -114,12 +121,12 @@ func TrackManagedSuggestions(metadata, expectedParent, expectedID, manifestBody,
 }
 
 // ManagedSuggestionsRecorded recognizes a completed targeted change after interruption.
-func ManagedSuggestionsRecorded(metadata, parent, expectedID, manifestBody, suggestionsBody string) (string, bool, error) {
+func ManagedSuggestionsRecorded(metadata, parent, expectedID, manifestBody, suggestionsBody, conventionBody string) (string, bool, error) {
 	state, err := ManagedSuggestionsState(metadata)
 	if err != nil {
 		return "", false, err
 	}
-	if state.Workspace != expectedID || state.Workspace == parent || state.Manifest == nil || state.Suggestions == nil || normalizeTrackedBody("", "extra_specs.md", *state.Manifest) != normalizeTrackedBody("", "extra_specs.md", manifestBody) || normalizeTrackedBody("", "coding_suggestions.md", *state.Suggestions) != normalizeTrackedBody("", "coding_suggestions.md", suggestionsBody) {
+	if state.Workspace != expectedID || state.Workspace == parent || state.Manifest == nil || state.Suggestions == nil || state.Convention == nil || normalizeTrackedBody("conventions", "database_migrations.md", *state.Convention) != normalizeTrackedBody("conventions", "database_migrations.md", conventionBody) || normalizeTrackedBody("", "extra_specs.md", *state.Manifest) != normalizeTrackedBody("", "extra_specs.md", manifestBody) || normalizeTrackedBody("", "coding_suggestions.md", *state.Suggestions) != normalizeTrackedBody("", "coding_suggestions.md", suggestionsBody) {
 		return "", false, nil
 	}
 	st := newDoltStore(filepath.Join(metadata, "db"))
@@ -134,13 +141,17 @@ func ManagedSuggestionsRecorded(metadata, parent, expectedID, manifestBody, sugg
 	if err != nil {
 		return "", false, err
 	}
-	if len(rows) == 0 || len(rows) > 2 {
+	if len(rows) == 0 || len(rows) > 3 {
 		return "", false, nil
 	}
 	for _, r := range rows {
-		if len(r) < 2 || r[0] != "" || (r[1] != "extra_specs.md" && r[1] != "coding_suggestions.md") {
+		if len(r) < 2 {
 			return "", false, nil
 		}
+		if r[0] == "" && (r[1] == "extra_specs.md" || r[1] == "coding_suggestions.md") || r[0] == "conventions" && r[1] == "database_migrations.md" {
+			continue
+		}
+		return "", false, nil
 	}
 	return state.Workspace, true, nil
 }

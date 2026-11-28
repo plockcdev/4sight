@@ -38,7 +38,7 @@ func TestUpgradePriorInternalDatabase(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() || filepath.Base(path) == "00022367-00016920.sql" {
+		if entry.IsDir() || filepath.Base(path) == "00022367-00016920.sql" || filepath.Base(path) == "00036541-00022367.sql" || filepath.Base(path) == "00124567-00113758.sql" {
 			return nil
 		}
 		data, err := embedded.ReadFile(path)
@@ -55,6 +55,13 @@ func TestUpgradePriorInternalDatabase(t *testing.T) {
 	}
 	store := doltBootstrap{dataDir: database}
 	if err := store.run("sql", "-q", "CREATE DATABASE application_data; CREATE TABLE application_data.items (id INT PRIMARY KEY); INSERT INTO application_data.items VALUES (42); CREATE TABLE 4sight_migration.application_data (id CHAR(8) NOT NULL PRIMARY KEY, time DATETIME NOT NULL); INSERT INTO 4sight_migration.application_data VALUES ('00000000', NOW());"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, ".4sight", "migrations", "dolt_application_data")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "00000000-00000000.sql"), []byte("CREATE DATABASE application_data;\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if err := preflightDatabase(database); err == nil {
@@ -118,7 +125,7 @@ func TestSelfMigrationRequiresMatchingSubmittedSources(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() || filepath.Base(path) == "00022367-00016920.sql" {
+		if entry.IsDir() || filepath.Base(path) == "00022367-00016920.sql" || filepath.Base(path) == "00036541-00022367.sql" || filepath.Base(path) == "00124567-00113758.sql" {
 			return nil
 		}
 		data, err := embedded.ReadFile(path)
@@ -184,8 +191,8 @@ func TestSelfMigrationRequiresMatchingSubmittedSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	target, err := os.Readlink(filepath.Join(metadata, "migrations", "dolt_4sight_migration", "current"))
-	if err != nil || target != "00022367-00016920.sql" {
-		t.Fatalf("current link: %q %v", target, err)
+	if err != nil || target != "00016920-00000000.sql" {
+		t.Fatalf("legacy current link changed: %q %v", target, err)
 	}
 }
 
@@ -226,6 +233,10 @@ func TestManagedCodingAssetsPreserveOverrides(t *testing.T) {
 	if err := setupManagedFiles(root, metadata, embedded); err != nil {
 		t.Fatal(err)
 	}
+	convention := filepath.Join(metadata, "conventions", "database_migrations.md")
+	if err := os.WriteFile(convention, []byte("stale convention\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	coding := filepath.Join(metadata, "coding.md")
 	suggestions := filepath.Join(metadata, "coding_suggestions.md")
 	if err := os.WriteFile(coding, []byte("project override\n"), 0644); err != nil {
@@ -248,5 +259,13 @@ func TestManagedCodingAssetsPreserveOverrides(t *testing.T) {
 	want, err := embedded.ReadFile("assets/coding_suggestions.md")
 	if err != nil || string(got) != string(want) {
 		t.Fatalf("suggestions not refreshed: %v", err)
+	}
+	got, err = os.ReadFile(convention)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err = embedded.ReadFile("assets/conventions/database_migrations.md")
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("convention not refreshed: %v", err)
 	}
 }

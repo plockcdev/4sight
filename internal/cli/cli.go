@@ -32,6 +32,7 @@ type deps struct {
 	init                         func(cwd string) error
 	upgrade                      func(cwd string) error
 	agentMigrate                 func(cwd string) error
+	agentMigrateTarget           func(cwd, kind, name, id string) error
 	garbageCollect               func(cwd, name string) error
 }
 
@@ -75,7 +76,13 @@ func Run(args []string) int {
 		init:                         initcmd.Run,
 		upgrade:                      initcmd.Upgrade,
 		agentMigrate:                 initcmd.MigrateSelf,
-		garbageCollect:               func(cwd, name string) error { return migrate.GarbageCollect(cwd, name, os.Stdin, os.Stdout) },
+		agentMigrateTarget: func(cwd, kind, name, id string) error {
+			if err := spec.CheckImplementationReady(cwd); err != nil {
+				return err
+			}
+			return migrate.AgentTarget(cwd, kind, name, id)
+		},
+		garbageCollect: func(cwd, name string) error { return migrate.GarbageCollect(cwd, name, os.Stdin, os.Stdout) },
 	})
 }
 
@@ -172,7 +179,7 @@ func parseInit(args []string, d deps) int {
 
 func runHelpTopic(topic []string) int {
 	name := strings.Join(topic, " ")
-	if helpTopics[name] && name != "upgrade" && name != "garbage_collect" && name != "spec change implement agent migrate" && name != "spec change implement agent migrate up" {
+	if helpTopics[name] && name != "upgrade" && name != "garbage_collect" && name != "spec change implement agent migrate" && name != "spec change implement agent migrate up" && name != "spec change implement agent migrate target" {
 		defer func() {
 			if name != "spec implement prompt" {
 				fmt.Print("\nOptions:\n  --usage           Show usage guidance\n")
@@ -187,7 +194,10 @@ func runHelpTopic(topic []string) int {
 		fmt.Print("4sight garbage_collect [trash_name]\n\nPermanently delete completed trashed databases after interactive confirmation.\n\nOptions:\n  -h, --help        Show this help\n  --usage           Show usage guidance\n")
 		return 0
 	case "spec change implement agent migrate":
-		fmt.Print("4sight spec change implement agent migrate\n\nCommands:\n  up                Apply prepared migrations\n\nOptions:\n  -h, --help        Show this help\n  --usage           Show usage guidance\n")
+		fmt.Print("4sight spec change implement agent migrate\n\nCommands:\n  target            Record a prepared migration target\n  up                Apply prepared migrations\n\nOptions:\n  -h, --help        Show this help\n  --usage           Show usage guidance\n")
+		return 0
+	case "spec change implement agent migrate target":
+		fmt.Print("4sight spec change implement agent migrate target <database-type> <database-name> <migration-id>\n\nRecord a prepared migration target.\n\nArguments:\n  database-type  Database type\n  database-name  Database name\n  migration-id   Target migration ID\n\nOptions:\n  -h, --help        Show this help\n  --usage           Show usage guidance\n")
 		return 0
 	case "spec change implement agent migrate up":
 		fmt.Print("4sight spec change implement agent migrate up\n\nApply prepared migrations after implementation tests pass.\n\nOptions:\n  -h, --help        Show this help\n  --usage           Show usage guidance\n")
@@ -572,6 +582,20 @@ func parseSpecChangeImplement(args []string, d deps) int {
 	case "agent":
 		if len(args) == 2 && args[1] == "migrate" {
 			return runHelpTopic([]string{"spec", "change", "implement", "agent", "migrate"})
+		}
+		if len(args) >= 3 && args[1] == "migrate" && args[2] == "target" {
+			if len(args) != 6 {
+				return runHelpTopic([]string{"spec", "change", "implement", "agent", "migrate", "target"}) + 1
+			}
+			cwd, err := d.getwd()
+			if err == nil {
+				err = d.agentMigrateTarget(cwd, args[3], args[4], args[5])
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "4sight spec change implement agent migrate target:", err)
+				return 1
+			}
+			return 0
 		}
 		if len(args) == 3 && args[1] == "migrate" && args[2] == "up" {
 			cwd, err := d.getwd()
@@ -1031,6 +1055,7 @@ Mark the current submitted change as implemented.
 Commands:
   agent done        Advance the implemented change pointer
   agent migrate up  Apply prepared database migrations
+  agent migrate target  Record a prepared migration target
 
 Options:
   -h, --help        Show this help

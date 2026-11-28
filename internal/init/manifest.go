@@ -10,7 +10,7 @@ import (
 
 // manifestOperation uses a hard link as independent evidence of the file we
 // created. Its intent and evidence survive interruption until tracking succeeds.
-const initialManifest = "- `coding_suggestions.md`\n"
+const initialManifest = "- `coding_suggestions.md`\n- `conventions/database_migrations.md`\n"
 
 type manifestOperation struct{ metadata, state string }
 

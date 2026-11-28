@@ -21,6 +21,8 @@ type suggestionsUpgrade struct {
 	ManifestOld, ManifestNew       string
 	SuggestionsOld, SuggestionsNew string
 	SuggestionsExists              bool
+	ConventionOld, ConventionNew   string
+	ConventionExists               bool
 }
 
 func normalizedSpec(s string) string {
@@ -91,7 +93,7 @@ func checkSuggestionsBeforeUpgrade(metadata string) error {
 		if err != nil {
 			return err
 		}
-		if op.SuggestionsNew != string(asset) || op.ManifestNew != ensureSuggestionsEntry(op.ManifestOld) {
+		if op.SuggestionsNew != string(asset) || op.ManifestNew != ensureManagedEntries(op.ManifestOld) {
 			return fmt.Errorf("upgrade intent does not match this binary or manifest; repair manually")
 		}
 		if !exists || (body != op.ManifestOld && body != op.ManifestNew) {
@@ -104,12 +106,23 @@ func checkSuggestionsBeforeUpgrade(metadata string) error {
 		if (!exists && op.SuggestionsExists) || (exists && suggestions != op.SuggestionsOld && suggestions != op.SuggestionsNew) {
 			return fmt.Errorf("coding suggestions differ from upgrade intent; repair manually")
 		}
+		convention, conventionExists, err := regularContents(filepath.Join(metadata, "conventions", "database_migrations.md"))
+		if err != nil {
+			return err
+		}
+		assetConvention, err := embedded.ReadFile("assets/conventions/database_migrations.md")
+		if err != nil {
+			return err
+		}
+		if op.ConventionNew != string(assetConvention) || (!conventionExists && op.ConventionExists) || (conventionExists && convention != op.ConventionOld && convention != op.ConventionNew) {
+			return fmt.Errorf("migration convention differs from upgrade intent; repair manually")
+		}
 		if state.Workspace != op.Parent {
-			_, ok, err := spec.ManagedSuggestionsRecorded(metadata, op.Parent, op.ChangeID, op.ManifestNew, op.SuggestionsNew)
+			_, ok, err := spec.ManagedSuggestionsRecorded(metadata, op.Parent, op.ChangeID, op.ManifestNew, op.SuggestionsNew, op.ConventionNew)
 			if err != nil {
 				return err
 			}
-			if !ok || body != op.ManifestNew || !exists || suggestions != op.SuggestionsNew {
+			if !ok || body != op.ManifestNew || !exists || suggestions != op.SuggestionsNew || !conventionExists || convention != op.ConventionNew {
 				return fmt.Errorf("upgrade outcome cannot be reconciled; repair manually")
 			}
 		}
@@ -133,6 +146,20 @@ func ensureSuggestionsEntry(body string) string {
 		body += "\n"
 	}
 	return body + "- `coding_suggestions.md`\n"
+}
+
+func ensureManagedEntries(body string) string {
+	body = ensureSuggestionsEntry(body)
+	entry := regexp.MustCompile("^ {0,3}(?:[-*+]|[0-9]{1,9}[.)]) +`conventions/database_migrations\\.md`[ \t]*$")
+	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+		if entry.MatchString(line) {
+			return body
+		}
+	}
+	if body != "" && !strings.HasSuffix(body, "\n") {
+		body += "\n"
+	}
+	return body + "- `conventions/database_migrations.md`\n"
 }
 
 func writeUpgradeFile(path, body string) error {
@@ -173,6 +200,7 @@ func updateManagedSuggestions(metadata string) (string, error) {
 	}
 	manifestPath := filepath.Join(metadata, "extra_specs.md")
 	suggestionsPath := filepath.Join(metadata, "coding_suggestions.md")
+	conventionPath := filepath.Join(metadata, "conventions", "database_migrations.md")
 	if op == nil {
 		manifest, exists, err := regularContents(manifestPath)
 		if err != nil || !exists {
@@ -186,11 +214,19 @@ func updateManagedSuggestions(metadata string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		convention, conventionExists, err := regularContents(conventionPath)
+		if err != nil {
+			return "", err
+		}
+		conventionAsset, err := embedded.ReadFile("assets/conventions/database_migrations.md")
+		if err != nil {
+			return "", err
+		}
 		changeID, err := spec.ManagedSuggestionsNextID(metadata)
 		if err != nil {
 			return "", err
 		}
-		op = &suggestionsUpgrade{Parent: state.Workspace, ChangeID: changeID, ManifestOld: manifest, ManifestNew: ensureSuggestionsEntry(manifest), SuggestionsOld: suggestions, SuggestionsNew: string(asset), SuggestionsExists: suggestionsExists}
+		op = &suggestionsUpgrade{Parent: state.Workspace, ChangeID: changeID, ManifestOld: manifest, ManifestNew: ensureManagedEntries(manifest), SuggestionsOld: suggestions, SuggestionsNew: string(asset), SuggestionsExists: suggestionsExists, ConventionOld: convention, ConventionNew: string(conventionAsset), ConventionExists: conventionExists}
 		body, err := json.Marshal(op)
 		if err != nil {
 			return "", err
@@ -215,12 +251,19 @@ func updateManagedSuggestions(metadata string) (string, error) {
 	if (!exists && op.SuggestionsExists) || (exists && suggestions != op.SuggestionsOld && suggestions != op.SuggestionsNew) {
 		return "", fmt.Errorf("coding suggestions differ from upgrade intent; repair manually")
 	}
+	convention, conventionExists, err := regularContents(conventionPath)
+	if err != nil {
+		return "", err
+	}
+	if (!conventionExists && op.ConventionExists) || (conventionExists && convention != op.ConventionOld && convention != op.ConventionNew) {
+		return "", fmt.Errorf("migration convention differs from upgrade intent; repair manually")
+	}
 	if state.Workspace != op.Parent {
-		id, ok, err := spec.ManagedSuggestionsRecorded(metadata, op.Parent, op.ChangeID, op.ManifestNew, op.SuggestionsNew)
+		id, ok, err := spec.ManagedSuggestionsRecorded(metadata, op.Parent, op.ChangeID, op.ManifestNew, op.SuggestionsNew, op.ConventionNew)
 		if err != nil {
 			return "", err
 		}
-		if !ok || manifest != op.ManifestNew || !exists || suggestions != op.SuggestionsNew {
+		if !ok || manifest != op.ManifestNew || !exists || suggestions != op.SuggestionsNew || !conventionExists || convention != op.ConventionNew {
 			return "", fmt.Errorf("upgrade outcome cannot be reconciled; repair manually")
 		}
 		if err := intentpkg.Remove(suggestionsIntentPath(metadata)); err != nil {
@@ -238,7 +281,15 @@ func updateManagedSuggestions(metadata string) (string, error) {
 			return "", err
 		}
 	}
-	id, err := spec.TrackManagedSuggestions(metadata, op.Parent, op.ChangeID, op.ManifestNew, op.SuggestionsNew)
+	if !conventionExists || convention != op.ConventionNew {
+		if err := os.MkdirAll(filepath.Dir(conventionPath), 0755); err != nil {
+			return "", err
+		}
+		if err := writeUpgradeFile(conventionPath, op.ConventionNew); err != nil {
+			return "", err
+		}
+	}
+	id, err := spec.TrackManagedSuggestions(metadata, op.Parent, op.ChangeID, op.ManifestNew, op.SuggestionsNew, op.ConventionNew)
 	if err != nil {
 		return "", err
 	}

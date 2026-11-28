@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"crypto/sha256"
 	"fmt"
 	intentpkg "foursight.dev/4sight/internal/intent"
 	"os"
@@ -78,11 +79,11 @@ func AgentUp(cwd string) error {
 			continue
 		}
 		dir := filepath.Join(root, "migrations", db.key())
-		name, err := resolveLink(dir, "submitted")
+		files, children, err := listMigrationFiles(dir)
 		if err != nil {
 			return err
 		}
-		files, children, err := listMigrationFiles(dir)
+		name, err := submittedTarget(st, db, files)
 		if err != nil {
 			return err
 		}
@@ -129,7 +130,7 @@ func precheckApplication(root string, db database, st *doltStore, target string)
 	if err != nil {
 		return err
 	}
-	name, err := resolveLink(dir, "submitted")
+	name, err := submittedTarget(st, db, files)
 	if err != nil {
 		return err
 	}
@@ -176,22 +177,30 @@ func precheckApplication(root string, db database, st *doltStore, target string)
 		if len(intent) > 0 {
 			return fmt.Errorf("%s: interrupted operation needs reconciliation", db.key())
 		}
-		if _, err := os.Lstat(filepath.Join(dir, "current")); !os.IsNotExist(err) {
-			return fmt.Errorf("%s: unexpected current link for new database", db.key())
-		}
 		return nil
 	}
-	rows, err := st.queryCSV("SELECT id, time FROM 4sight_migration.`" + db.name + "`")
+	rows, err := st.queryCSV("SELECT id, time, sha256 FROM 4sight_migration.`" + db.name + "`")
 	if err != nil {
 		return err
 	}
 	present := map[string]bool{}
 	for _, row := range rows {
-		if len(row) != 2 {
+		if len(row) != 3 {
 			return fmt.Errorf("%s: malformed migration history", db.key())
 		}
 		if _, err := time.Parse("2006-01-02 15:04:05", row[1]); err != nil {
 			return fmt.Errorf("%s: malformed migration timestamp for %s", db.key(), row[0])
+		}
+		item := files[row[0]]
+		if item == nil || strings.HasSuffix(item.name, ".delete") {
+			return fmt.Errorf("%s: unknown SQL migration %s", db.key(), row[0])
+		}
+		body, err := os.ReadFile(item.path)
+		if err != nil {
+			return err
+		}
+		if fmt.Sprintf("%x", sha256.Sum256(body)) != row[2] {
+			return fmt.Errorf("%s: digest mismatch for %s", db.key(), row[0])
 		}
 		present[row[0]] = true
 	}
@@ -205,24 +214,6 @@ func precheckApplication(root string, db database, st *doltStore, target string)
 	}
 	if len(present) > 0 || (exists && applied == 0) {
 		return fmt.Errorf("%s: migration history is incomplete or divergent", db.key())
-	}
-	if applied > 0 {
-		link, err := resolveLink(dir, "current")
-		if err != nil {
-			if !os.IsNotExist(err) || len(intent) == 0 {
-				return fmt.Errorf("%s: unsafe current link: %w", db.key(), err)
-			}
-		} else {
-			found := false
-			for _, item := range chain[:applied] {
-				if item.name == link {
-					found = true
-				}
-			}
-			if !found {
-				return fmt.Errorf("%s: current link is not in recorded history", db.key())
-			}
-		}
 	}
 	if !exists {
 		if intentErr != nil || (string(intent) != "create tracking table\n" && strings.TrimSpace(string(intent)) != initialID) {
@@ -247,7 +238,7 @@ func applyApplicationTo(root string, db database, st *doltStore, target string) 
 	if err != nil {
 		return err
 	}
-	submittedName, err := resolveLink(dir, "submitted")
+	submittedName, err := submittedTarget(st, db, files)
 	if err != nil {
 		return err
 	}
@@ -299,7 +290,7 @@ func applyApplicationTo(root string, db database, st *doltStore, target string) 
 			return fmt.Errorf("%s: interrupted tracking table creation requires repair", db.key())
 		}
 		columns, err := st.queryCSV("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='4sight_migration' AND table_name='" + db.name + "'")
-		if err != nil || len(columns) != 1 || len(columns[0]) != 1 || columns[0][0] != "2" {
+		if err != nil || len(columns) != 1 || len(columns[0]) != 1 || columns[0][0] != "3" {
 			return fmt.Errorf("%s: interrupted tracking table definition differs", db.key())
 		}
 		rows, err = st.queryCSV("SELECT id FROM 4sight_migration.`" + db.name + "`")
@@ -315,22 +306,33 @@ func applyApplicationTo(root string, db database, st *doltStore, target string) 
 		if err := ident(db.name); err != nil {
 			return err
 		}
-		query := fmt.Sprintf("CREATE TABLE 4sight_migration.`%s` (id CHAR(8) NOT NULL PRIMARY KEY, time DATETIME NOT NULL)", db.name)
+		query := fmt.Sprintf("CREATE TABLE 4sight_migration.`%s` (id CHAR(8) NOT NULL PRIMARY KEY, time DATETIME NOT NULL, sha256 CHAR(64) NOT NULL)", db.name)
 		if err := st.run("sql", "-q", query); err != nil {
 			return fmt.Errorf("create tracking table: %w; reconcile %s before retry", err, intent)
 		}
 	}
-	rows, err := st.queryCSV("SELECT id, time FROM 4sight_migration.`" + db.name + "`")
+	rows, err := st.queryCSV("SELECT id, time, sha256 FROM 4sight_migration.`" + db.name + "`")
 	if err != nil {
 		return err
 	}
 	present := map[string]bool{}
 	for _, row := range rows {
-		if len(row) != 2 {
+		if len(row) != 3 {
 			return fmt.Errorf("%s: malformed migration history", db.key())
 		}
 		if _, err := time.Parse("2006-01-02 15:04:05", row[1]); err != nil {
 			return fmt.Errorf("%s: malformed migration timestamp for %s", db.key(), row[0])
+		}
+		item := files[row[0]]
+		if item == nil || strings.HasSuffix(item.name, ".delete") {
+			return fmt.Errorf("%s: unknown SQL migration %s", db.key(), row[0])
+		}
+		body, err := os.ReadFile(item.path)
+		if err != nil {
+			return err
+		}
+		if fmt.Sprintf("%x", sha256.Sum256(body)) != row[2] {
+			return fmt.Errorf("%s: digest mismatch for %s", db.key(), row[0])
 		}
 		present[row[0]] = true
 	}
@@ -350,35 +352,6 @@ func applyApplicationTo(root string, db database, st *doltStore, target string) 
 			return fmt.Errorf("%s: interrupted migration intent %s requires reconciliation", db.key(), intent)
 		}
 	}
-	if applied > 0 {
-		link, err := resolveLink(dir, "current")
-		if err != nil {
-			if os.IsNotExist(err) && len(intentBody) > 0 {
-				if err := updateCurrent(dir, chain[applied-1].name); err != nil {
-					return err
-				}
-				link = chain[applied-1].name
-			} else {
-				return fmt.Errorf("%s: current link needs reconciliation: %w", db.key(), err)
-			}
-		}
-		if link != chain[applied-1].name {
-			found := false
-			for _, item := range chain[:applied] {
-				if item.name == link {
-					found = true
-				}
-			}
-			if !found {
-				return fmt.Errorf("%s: unsafe current link %s", db.key(), link)
-			}
-			if err := updateCurrent(dir, chain[applied-1].name); err != nil {
-				return err
-			}
-		}
-	} else if _, err := os.Lstat(filepath.Join(dir, "current")); !os.IsNotExist(err) {
-		return fmt.Errorf("%s: unexpected current link", db.key())
-	}
 	if len(intentBody) > 0 {
 		if err := intentpkg.Remove(intent); err != nil {
 			return err
@@ -394,11 +367,8 @@ func applyApplicationTo(root string, db database, st *doltStore, target string) 
 		if err := st.applyFile(item.path); err != nil {
 			return fmt.Errorf("%s: apply %s: %w; reconcile %s", db.key(), item.id, err, intent)
 		}
-		if err := st.insertApplied(db.name, item.id, time.Now().UTC().Truncate(time.Second)); err != nil {
+		if err := st.insertApplied(db.name, item.id, item.path, time.Now().UTC().Truncate(time.Second)); err != nil {
 			return fmt.Errorf("%s: record %s: %w; reconcile %s", db.key(), item.id, err, intent)
-		}
-		if err := updateCurrent(dir, item.name); err != nil {
-			return err
 		}
 		if err := intentpkg.Remove(intent); err != nil {
 			return err

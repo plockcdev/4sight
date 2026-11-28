@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAgentUpCreatesTrackingBeforeApplication(t *testing.T) {
@@ -31,6 +32,7 @@ func TestAgentUpCreatesTrackingBeforeApplication(t *testing.T) {
 	if err := st.run("sql", "-q", "CREATE DATABASE 4sight_migration;"); err != nil {
 		t.Fatal(err)
 	}
+	setupTargets(t, st, true)
 	writeFile(t, filepath.Join(meta, "schemas", "dolt_example.md"), "example\n")
 	writeFile(t, filepath.Join(dir, "00000000-00000000.sql"), "CREATE DATABASE example;\n")
 	writeFile(t, filepath.Join(dir, "00010001-00000000.sql"), "CREATE TABLE example.things (id INT PRIMARY KEY);\n")
@@ -42,7 +44,7 @@ func TestAgentUpCreatesTrackingBeforeApplication(t *testing.T) {
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("history %v: %v", rows, err)
 	}
-	assertLink(t, filepath.Join(dir, "current"), "00010001-00000000.sql")
+
 	if err := applyApplicationChain(meta, database{dbType: "dolt", name: "example"}, st); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +66,7 @@ func TestAgentUpCreatesTrackingBeforeApplication(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(retry, "00000000-00000000.sql"), "CREATE DATABASE retry;\n")
 	mustSymlink(t, "00000000-00000000.sql", filepath.Join(retry, "submitted"))
-	if err := st.run("sql", "-q", "CREATE TABLE 4sight_migration.retry (id CHAR(8) NOT NULL PRIMARY KEY, time DATETIME NOT NULL)"); err != nil {
+	if err := st.run("sql", "-q", "CREATE TABLE 4sight_migration.retry (id CHAR(8) NOT NULL PRIMARY KEY, time DATETIME NOT NULL, sha256 CHAR(64) NOT NULL)"); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(db, ".4sight-app-dolt_retry.intent"), "create tracking table\n")
@@ -98,6 +100,7 @@ func TestRetirementAndCollectionRecovery(t *testing.T) {
 	if err := st.run("sql", "-q", "CREATE DATABASE spec; CREATE TABLE spec.dirs (id INT PRIMARY KEY, path VARCHAR(255)); CREATE TABLE spec.filepaths (id INT PRIMARY KEY, dir_id INT, name VARCHAR(255)); CREATE TABLE spec.file_changes (id INT PRIMARY KEY, filepath_id INT); CREATE TABLE spec.bodies (file_change_id INT, state VARCHAR(32), deleted BOOL);"); err != nil {
 		t.Fatal(err)
 	}
+	setupTargets(t, st, false)
 	writeFile(t, filepath.Join(dir, "00000000-00000000.sql"), "CREATE DATABASE example;\n")
 	writeFile(t, filepath.Join(dir, "00010001-00000000.sql"), "CREATE TABLE example.things (id INT PRIMARY KEY); INSERT INTO example.things VALUES (7);\n")
 	mustSymlink(t, "00010001-00000000.sql", filepath.Join(dir, "submitted"))
@@ -110,6 +113,9 @@ func TestRetirementAndCollectionRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustSymlink(t, "00020002-00010001.delete", filepath.Join(dir, "submitted"))
+	if err := st.run("sql", "-q", "UPDATE spec.migration_targets SET migration_id='00020002' WHERE database_name='example'"); err != nil {
+		t.Fatal(err)
+	}
 	if err := retireDatabase(meta, app, st); err != nil {
 		t.Fatal(err)
 	}
@@ -138,26 +144,23 @@ func TestRetirementAndCollectionRecovery(t *testing.T) {
 	if err := st.run("sql", "-q", "UPDATE 4sight_migration.database_deletions SET state='retiring'; DELETE FROM 4sight_migration.example WHERE id='00020002'"); err != nil {
 		t.Fatal(err)
 	}
-	if err := updateCurrent(dir, "00010001-00000000.sql"); err != nil {
-		t.Fatal(err)
-	}
 	if err := st.run("sql", "-q", "DELETE FROM 4sight_migration.example WHERE id='00010001'"); err != nil {
 		t.Fatal(err)
 	}
 	if err := AgentUp(root); err == nil || !strings.Contains(err.Error(), "history is incomplete") {
 		t.Fatalf("expected incomplete retirement history error: %v", err)
 	}
-	assertLink(t, filepath.Join(dir, "current"), "00010001-00000000.sql")
-	if err := st.run("sql", "-q", "INSERT INTO 4sight_migration.example (id,time) VALUES ('00010001',NOW())"); err != nil {
+
+	if err := st.insertApplied("example", "00010001", filepath.Join(dir, "00010001-00000000.sql"), time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	if err := AgentUp(root); err == nil {
 		t.Fatal("expected unrelated schema discovery failure")
 	}
-	assertLink(t, filepath.Join(dir, "current"), "00020002-00010001.delete")
+
 	rows, err = st.queryCSV("SELECT id FROM 4sight_migration.example WHERE id='00020002'")
-	if err != nil || len(rows) != 1 {
-		t.Fatalf("retirement was not reconciled: %v %v", rows, err)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("retirement must not be in SQL history: %v %v", rows, err)
 	}
 	if err := retireDatabase(meta, app, st); err != nil {
 		t.Fatal(err)
@@ -178,5 +181,18 @@ func TestRetirementAndCollectionRecovery(t *testing.T) {
 	records, err = collectionRecords(st)
 	if err != nil || len(records) != 0 {
 		t.Fatalf("collected records %v: %v", records, err)
+	}
+}
+
+func setupTargets(t *testing.T, st *doltStore, createDB bool) {
+	t.Helper()
+	if createDB {
+		if err := st.run("sql", "-q", "CREATE DATABASE spec"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q := "CREATE TABLE spec.current_changes (singleton INT PRIMARY KEY, submitted_change_id CHAR(6)); INSERT INTO spec.current_changes VALUES (1,'ch-001'); CREATE TABLE spec.changes_closure (parent_id CHAR(6), child_id CHAR(6), depth INT); INSERT INTO spec.changes_closure VALUES ('ch-001','ch-001',0); CREATE TABLE spec.migration_targets (change_id CHAR(6), database_type VARCHAR(32), database_name VARCHAR(64), migration_id CHAR(8)); INSERT INTO spec.migration_targets VALUES ('ch-001','dolt','example','00010001'),('ch-001','dolt','rogue','00000000'),('ch-001','dolt','retry','00000000')"
+	if err := st.run("sql", "-q", q); err != nil {
+		t.Fatal(err)
 	}
 }

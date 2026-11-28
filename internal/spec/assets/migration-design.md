@@ -40,9 +40,7 @@ do not advance the implemented pointer on an assumption.
 
 On retry, derive the same association from the implemented pointer and recorded
 chain. A prepared but unapplied migration is not an applied association. Verify
-its identity, contents and chain state before reusing it. A stale current link is reconciled
-against trustworthy tracking history under the migration rules. Never alter an
-applied migration to update its schema metadata.
+its identity, contents and chain state before reusing it. Never alter an applied migration to update its schema metadata.
 
 ## file layout
 
@@ -91,33 +89,21 @@ Files in that dir, db_type example is "dolt", db_name example is "myapp":
 
 - `<dbtype>_<dbname>/<id>-<parent_id>.sql`
 - `<dbtype>_<dbname>/<id>-<parent_id>.delete` (retirement only)
-- `<dbtype>_<dbname>/current` -> the applied `.sql` or `.delete` entry
-- `<dbtype>_<dbname>/submitted` -> the submitted `.sql` or `.delete` entry
 
-current symlink is based on most recent query of "new" for the most recent migration in the db.  if the table does not exist, there is no current symlink and we consider it uninitialized
+The shared database migration convention governs chain validation, applied
+history, and target selection. The first migration is always
+`00000000-00000000.sql` and creates the database. Use the existing files as the
+baseline when adopting the convention. Legacy `current` and `submitted` links
+are not authoritative; derive applied state from validated tracking history.
 
-There can be many SQL entries in a chain, followed by at most one final
-retirement entry. IDs and parent links must be unambiguous across both types.
+## Database migration state tracking
 
-the first migration is always 00000000-00000000.sql and creates the database.
-
-## database migration state tracking
-
-We will have a migrations db called "4sight_migration", this is known as
-the "migrations" db, and it has migration tables, one per database, named
-`<db_name>` (no db type prefix).
-The schema defines the standard application tracking table. `spec change implement agent migrate up` creates
-it as application bookkeeping before the first migration of a new application
-database, subject to its safety checks. Internal migration history is managed by `init` and `upgrade` using the
-binary's embedded chains and the internal tracking tables. When 4sight develops
-itself, the agent migration command applies its own prepared source chains as
-application migrations, using those same tracking tables as specified by that
-command. Existing internal current symlinks are optional representations, never
-authoritative. Upgrade leaves them untouched in ordinary application projects;
-in the 4sight source repository, reconcile them as specified by upgrade and
-the self-hosted agent migration command.
-Runtime commands never write internal migration SQL files to projects.
-
+The `4sight_migration` database contains a tracking table per database. Its
+schema specifies application and internal tracking records. `init` and `upgrade`
+manage internal chains; `spec change implement agent migrate up` manages
+application chains, including 4sight's own chains when it develops itself.
+The spec database records each submitted change's targets. Runtime commands
+never write internal migration SQL files to projects.
 
 ## Removed databases
 
@@ -132,7 +118,7 @@ old database and introduces the new one. The internal `4sight_migration` and
 Represent retirement as a final migration in the old database's existing chain.
 It is represented by a standalone `<id>-<parent_id>.delete` entry, with no
 corresponding SQL file or user-authored SQL. The entry participates in the same
-ID, parent, submitted, and current chain rules as ordinary migrations. Reject
+ID and parent chain rules as ordinary migrations. Reject
 entries with duplicate IDs, an SQL file for the same entry, or children after
 retirement. Apply all pending preceding migrations in order before retirement;
 any required schema or data changes must be ordinary preceding migrations.
@@ -148,18 +134,17 @@ resolve to the retired database for applications, while its contents remain
 available under the trash name. Record the retirement in the migrations db.
 Use backend-supported operations that preserve database contents; if unavailable,
 fail without destroying the database. Serialize retirement and garbage
-collection for the project. Make the migration, physical move, tracking record,
-and current pointer recoverable across failure or interruption: retries must
+collection for the project. Make the migration, physical move, tracking record recoverable across failure or interruption: retries must
 recognize the same operation, never trash an unrelated database, and never
 create duplicate records. If atomicity is unavailable, persist sufficient
 intent before the move, reconcile each intermediate state on retry, and report
 any state that cannot be safely reconciled for manual repair. Persist the
-retirement intent and chosen trash name before moving. Record the retirement
-migration ID in the application tracking table only after the move is verified;
-then update current to the `.delete` entry. Persist enough phase information to
-resume each step idempotently. On retry, verify the tracked operation and physical
-identity before recording a missing migration ID or repairing a stale current
-link; never repeat a completed move. If the record, identity, or pointer cannot
+retirement intent, migration ID, and chosen trash name before moving. Record
+completion in the retirement record only after the move is verified. Do not
+record the retirement in the SQL migration history. Persist enough phase
+information to resume each step idempotently. On retry, verify the tracked
+operation and physical identity before recording completion; never repeat a
+completed move. If the record or identity cannot
 be reconciled safely, stop for manual repair. For an incomplete move,
 if only the original exists, perform the move; if only the trash name exists,
 finish recording it. If both exist or both are absent, stop and report the

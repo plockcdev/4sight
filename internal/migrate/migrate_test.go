@@ -9,11 +9,11 @@ import (
 )
 
 func TestDoltStoreRoundTrip(t *testing.T) {
-	store, _ := newTestDolt(t)
+	store, dir := newTestDolt(t)
 	if err := store.run("sql", "-q", "CREATE DATABASE 4sight_migration"); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.run("sql", "-q", "CREATE TABLE 4sight_migration.spec (id CHAR(8) NOT NULL PRIMARY KEY, time DATETIME NOT NULL)"); err != nil {
+	if err := store.run("sql", "-q", "CREATE TABLE 4sight_migration.spec (id CHAR(8) NOT NULL PRIMARY KEY, time DATETIME NOT NULL, sha256 CHAR(64) NOT NULL)"); err != nil {
 		t.Fatal(err)
 	}
 	exists, err := store.databaseExists("4sight_migration")
@@ -31,7 +31,9 @@ func TestDoltStoreRoundTrip(t *testing.T) {
 		t.Fatal("table missing")
 	}
 	at := time.Date(2026, 9, 6, 16, 13, 9, 0, time.UTC)
-	if err := store.insertApplied("spec", "00000000", at); err != nil {
+	path := filepath.Join(dir, "migration.sql")
+	writeFile(t, path, "SELECT 1;")
+	if err := store.insertApplied("spec", "00000000", path, at); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := store.queryCSV("SELECT id, time FROM 4sight_migration.spec")
@@ -71,16 +73,5 @@ func mustSymlink(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func assertLink(t *testing.T, link, want string) {
-	t.Helper()
-	got, err := os.Readlink(link)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != want {
-		t.Fatalf("link %s: got %s want %s", link, got, want)
 	}
 }

@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -36,9 +37,13 @@ func reconcilePendingRetirements(root string, st *doltStore) error {
 			return fmt.Errorf("%s: incomplete retirement has no tracking table; reconcile it before proceeding", db.key())
 		}
 		dir := filepath.Join(root, "migrations", db.key())
-		target, err := resolveLink(dir, "submitted")
+		files, _, err := listMigrationFiles(dir)
 		if err != nil {
-			return fmt.Errorf("%s: incomplete retirement submitted link: %w", db.key(), err)
+			return err
+		}
+		target, err := submittedTarget(st, db, files)
+		if err != nil {
+			return fmt.Errorf("%s: incomplete retirement submitted target: %w", db.key(), err)
 		}
 		entry, err := parseMigrationName(target)
 		if err != nil || !strings.HasSuffix(target, ".delete") || entry.id != row[2] {
@@ -90,7 +95,7 @@ func retireDatabase(root string, db database, st *doltStore) error {
 	if err != nil {
 		return err
 	}
-	target, err := resolveLink(dir, "submitted")
+	target, err := submittedTarget(st, db, files)
 	if err != nil {
 		return err
 	}
@@ -229,27 +234,6 @@ func retireDatabase(root string, db database, st *doltStore) error {
 	if err := st.run("sql", "-q", update); err != nil {
 		return err
 	}
-	rows, err = st.queryCSV("SELECT id FROM 4sight_migration.`" + db.name + "` WHERE id='" + item.id + "'")
-	if err != nil {
-		return err
-	}
-	if len(rows) == 0 {
-		if err := st.insertApplied(db.name, item.id, time.Now().UTC().Truncate(time.Second)); err != nil {
-			return err
-		}
-	}
-	current, err := resolveLink(dir, "current")
-	if err != nil {
-		return err
-	}
-	if current != item.name {
-		if current != parent.name {
-			return fmt.Errorf("%s: unsafe current link %s", db.key(), current)
-		}
-		if err := updateCurrent(dir, item.name); err != nil {
-			return err
-		}
-	}
 	if err := st.run("sql", "-q", fmt.Sprintf("UPDATE 4sight_migration.database_deletions SET state='trashed' WHERE trash_name='%s'", trash)); err != nil {
 		return err
 	}
@@ -257,7 +241,7 @@ func retireDatabase(root string, db database, st *doltStore) error {
 	return nil
 }
 
-func validateRetirementHistory(db database, st *doltStore, files map[string]*migrationFile, retirement *migrationFile, completed bool) error {
+func validateRetirementHistory(db database, st *doltStore, files map[string]*migrationFile, retirement *migrationFile, _ bool) error {
 	var chain []*migrationFile
 	for item := retirement; ; item = files[item.parentID] {
 		if item == nil {
@@ -271,26 +255,36 @@ func validateRetirementHistory(db database, st *doltStore, files map[string]*mig
 			return fmt.Errorf("%s: cyclic retirement chain", db.key())
 		}
 	}
-	rows, err := st.queryCSV("SELECT id, time FROM 4sight_migration.`" + db.name + "`")
+	rows, err := st.queryCSV("SELECT id, time, sha256 FROM 4sight_migration.`" + db.name + "`")
 	if err != nil {
 		return fmt.Errorf("%s: read retirement history: %w", db.key(), err)
 	}
 	present := make(map[string]bool, len(rows))
 	for _, row := range rows {
-		if len(row) != 2 {
+		if len(row) != 3 {
 			return fmt.Errorf("%s: malformed retirement history", db.key())
 		}
 		if _, err := time.Parse("2006-01-02 15:04:05", row[1]); err != nil {
 			return fmt.Errorf("%s: invalid retirement history timestamp", db.key())
 		}
+		item := files[row[0]]
+		if item == nil || strings.HasSuffix(item.name, ".delete") {
+			return fmt.Errorf("%s: unknown SQL migration %s", db.key(), row[0])
+		}
+		body, err := os.ReadFile(item.path)
+		if err != nil {
+			return err
+		}
+		if fmt.Sprintf("%x", sha256.Sum256(body)) != row[2] {
+			return fmt.Errorf("%s: digest mismatch for %s", db.key(), row[0])
+		}
 		present[row[0]] = true
 	}
 	// Every preceding migration must already be recorded. The retirement ID
 	// itself may be absent only while reconciliation is in progress.
-	if completed && !present[retirement.id] {
-		return fmt.Errorf("%s: completed retirement is missing its migration record", db.key())
+	if present[retirement.id] {
+		return fmt.Errorf("%s: retirement ID appears in SQL history; reconcile it", db.key())
 	}
-	delete(present, retirement.id)
 	for _, item := range chain[1:] {
 		if !present[item.id] {
 			return fmt.Errorf("%s: retirement history is incomplete at %s", db.key(), item.id)

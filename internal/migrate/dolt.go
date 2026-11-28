@@ -2,8 +2,10 @@ package migrate
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/csv"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -56,16 +58,20 @@ func (s *doltStore) trackingTableExists(table string) (bool, error) {
 	return rows[0][0] != "0", nil
 }
 
-func (s *doltStore) insertApplied(table, id string, at time.Time) error {
+func (s *doltStore) insertApplied(table, id, path string, at time.Time) error {
 	if err := ident(table); err != nil {
 		return err
 	}
 	if !migrationIDRe.MatchString(id) {
 		return fmt.Errorf("invalid migration id %q", id)
 	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
 	query := fmt.Sprintf(
-		"INSERT INTO %s.`%s` (id, time) VALUES ('%s', '%s')",
-		migrationsDB, table, id, at.Format("2006-01-02 15:04:05"),
+		"INSERT INTO %s.`%s` (id, time, sha256) VALUES ('%s', '%s', '%x')",
+		migrationsDB, table, id, at.Format("2006-01-02 15:04:05"), sha256.Sum256(body),
 	)
 	return s.run("sql", "-q", query)
 }

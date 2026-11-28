@@ -3,7 +3,6 @@ package migrate
 import (
 	"cmp"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -152,49 +151,6 @@ func parseMigrationName(name string) (*migrationFile, error) {
 		return nil, fmt.Errorf("invalid migration filename %q", name)
 	}
 	return &migrationFile{name: name, id: id, parentID: parent}, nil
-}
-
-func resolveLink(dir, name string) (string, error) {
-	link := filepath.Join(dir, name)
-	info, err := os.Lstat(link)
-	if err != nil {
-		return "", err
-	}
-	if info.Mode()&fs.ModeSymlink == 0 {
-		return "", fmt.Errorf("%s is not a symlink", name)
-	}
-	target, err := os.Readlink(link)
-	if err != nil {
-		return "", err
-	}
-	if filepath.IsAbs(target) {
-		target = filepath.Clean(target)
-	} else {
-		target = filepath.Clean(filepath.Join(dir, target))
-	}
-	if filepath.Dir(target) != filepath.Clean(dir) {
-		return "", fmt.Errorf("%s must point to a file in the migration directory", name)
-	}
-	if _, err := os.Stat(target); err != nil {
-		if os.IsNotExist(err) {
-			return "", fmt.Errorf("%s symlink does not point to an existing file", name)
-		}
-		return "", err
-	}
-	return filepath.Base(target), nil
-}
-
-func updateCurrent(dir, filename string) error {
-	link := filepath.Join(dir, currentName)
-	tmp := filepath.Join(dir, ".4sight-current-new")
-	if err := os.Symlink(filename, tmp); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, link); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
 }
 
 func fileByName(byID map[string]*migrationFile, name string) (*migrationFile, bool) {

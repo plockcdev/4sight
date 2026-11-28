@@ -45,3 +45,14 @@ func TestSuggestionsIntentRejectsUnsafeFiles(t *testing.T) {
 		t.Fatalf("written file %q: %v", body, err)
 	}
 }
+
+func TestEnsureManagedEntries(t *testing.T) {
+	input := "- `other.md`\n1. `conventions/database_migrations.md`\n"
+	want := input + "- `coding_suggestions.md`\n"
+	if got := ensureManagedEntries(input); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := ensureManagedEntries(want); got != want {
+		t.Fatalf("not idempotent: %q", got)
+	}
+}

@@ -106,6 +106,9 @@ func applyInternal(cwd string, agent bool) error {
 		if err := checkSuggestionsBeforeUpgrade(metadata); err != nil {
 			return err
 		}
+		if err := adoptApplicationHistories(root, doltBootstrap{dataDir: database}); err != nil {
+			return err
+		}
 		if err := manifest.create(); err != nil {
 			return err
 		}
@@ -123,6 +126,9 @@ func applyInternal(cwd string, agent bool) error {
 			return migrate.AgentUp(root)
 		}
 		for _, chain := range chains {
+			if err := migrate.CheckInternalTarget(root, chain.name, chain.migrations[len(chain.migrations)-1].id); err != nil {
+				return err
+			}
 			dir := filepath.Join(root, ".4sight", "migrations", "dolt_"+chain.name)
 			entries, err := os.ReadDir(dir)
 			if err != nil {
@@ -142,10 +148,6 @@ func applyInternal(cwd string, agent bool) error {
 					return fmt.Errorf("source chain for %s does not match the embedded chain", chain.name)
 				}
 			}
-			target, err := os.Readlink(filepath.Join(dir, "submitted"))
-			if err != nil || target != chain.migrations[len(chain.migrations)-1].name {
-				return fmt.Errorf("submitted source chain for %s does not match the embedded chain", chain.name)
-			}
 			for _, migration := range chain.migrations {
 				if err := verifySourceMigration(root, chain.name, migration); err != nil {
 					return err
@@ -160,11 +162,6 @@ func applyInternal(cwd string, agent bool) error {
 		if len(fields) == 2 {
 			for _, chain := range chains {
 				if chain.name == fields[0] && chain.applied > 0 && chain.migrations[chain.applied-1].id == fields[1] {
-					if self {
-						if err := reconcileInternalLink(root, chain, chain.migrations[chain.applied-1]); err != nil {
-							return err
-						}
-					}
 					resolved = true
 				}
 			}
@@ -181,11 +178,6 @@ func applyInternal(cwd string, agent bool) error {
 	store := doltBootstrap{dataDir: database}
 	changed := false
 	for _, chain := range chains {
-		if self {
-			if err := reconcileInternalLink(root, chain, chain.migrations[chain.applied-1]); err != nil {
-				return err
-			}
-		}
 		for _, migration := range chain.migrations[chain.applied:] {
 			if self {
 				if err := verifySourceMigration(root, chain.name, migration); err != nil {
@@ -202,18 +194,20 @@ func applyInternal(cwd string, agent bool) error {
 			if err := store.run("sql", "-q", string(sql)); err != nil {
 				return fmt.Errorf("apply %s %s: %w; intent retained for manual reconciliation", chain.name, migration.id, err)
 			}
-			if err := store.recordApplied(chain.name, migration.id, time.Now().UTC().Truncate(time.Second)); err != nil {
+			if err := store.recordMigration(chain.name, migration.id, sql, time.Now().UTC().Truncate(time.Second)); err != nil {
 				return fmt.Errorf("record %s %s: %w; intent retained for manual reconciliation", chain.name, migration.id, err)
-			}
-			if self {
-				if err := reconcileInternalLink(root, chain, migration); err != nil {
-					return fmt.Errorf("migration recorded but link reconciliation failed: %w", err)
-				}
 			}
 			if err := intentpkg.Remove(intent); err != nil {
 				return err
 			}
 			changed = true
+		}
+		if chain.name == "4sight_migration" {
+			for _, item := range chains {
+				if err := store.backfillInternal(embedded, item.name, item.migrations); err != nil {
+					return fmt.Errorf("backfill internal digests: %w", err)
+				}
+			}
 		}
 	}
 	if agent {
@@ -222,12 +216,13 @@ func applyInternal(cwd string, agent bool) error {
 	}
 	oldSuggestions, _ := os.ReadFile(filepath.Join(metadata, "coding_suggestions.md"))
 	oldManifest, _ := os.ReadFile(filepath.Join(metadata, "extra_specs.md"))
+	oldConvention, _ := os.ReadFile(filepath.Join(metadata, "conventions", "database_migrations.md"))
 	id, err := updateManagedSuggestions(metadata)
 	if err != nil {
-		return fmt.Errorf("internal migrations complete; managed suggestions need repair: %w", err)
+		return fmt.Errorf("internal migrations complete; managed specifications need repair: %w", err)
 	}
 	if id != "" {
-		fmt.Printf("created workspace spec change %s for managed suggestions\n", id)
+		fmt.Printf("created workspace spec change %s for managed specifications\n", id)
 	}
 	if err := manifest.cleanup(); err != nil {
 		return fmt.Errorf("manifest tracked but evidence cleanup failed: %w", err)
@@ -242,7 +237,8 @@ func applyInternal(cwd string, agent bool) error {
 	}
 	newSuggestions, _ := os.ReadFile(filepath.Join(metadata, "coding_suggestions.md"))
 	newManifest, _ := os.ReadFile(filepath.Join(metadata, "extra_specs.md"))
-	managedChanged := id != "" || !bytes.Equal(oldSuggestions, newSuggestions) || !bytes.Equal(oldManifest, newManifest)
+	newConvention, _ := os.ReadFile(filepath.Join(metadata, "conventions", "database_migrations.md"))
+	managedChanged := id != "" || !bytes.Equal(oldSuggestions, newSuggestions) || !bytes.Equal(oldManifest, newManifest) || !bytes.Equal(oldConvention, newConvention)
 	for i, path := range managedPaths {
 		after, _ := os.ReadFile(path)
 		if !bytes.Equal(before[i], after) {
@@ -300,57 +296,6 @@ func verifySourceMigration(root, name string, migration embeddedMigration) error
 	}
 	if !bytes.Equal(local, expected) {
 		return fmt.Errorf("source migration %s differs from embedded migration", path)
-	}
-	return nil
-}
-
-func reconcileInternalLink(root string, chain internalChain, migration embeddedMigration) error {
-	dir := filepath.Join(root, ".4sight", "migrations", "dolt_"+chain.name)
-	link := filepath.Join(dir, "current")
-	info, err := os.Lstat(link)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		return fmt.Errorf("unsafe current link %s", link)
-	}
-	target, err := os.Readlink(link)
-	if err != nil {
-		return err
-	}
-	valid := false
-	currentIndex, appliedIndex := -1, -1
-	for i, item := range chain.migrations {
-		if item.name == migration.name {
-			appliedIndex = i
-		}
-		if item.name == target {
-			if err := verifySourceMigration(root, chain.name, item); err != nil {
-				return err
-			}
-			valid = true
-			currentIndex = i
-		}
-	}
-	if !valid || appliedIndex < 0 || currentIndex > appliedIndex {
-		return fmt.Errorf("unsafe current link %s -> %s", link, target)
-	}
-	if err := verifySourceMigration(root, chain.name, migration); err != nil {
-		return err
-	}
-	if target == migration.name {
-		return nil
-	}
-	tmp := link + ".4sight-new"
-	if err := os.Symlink(migration.name, tmp); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, link); err != nil {
-		_ = os.Remove(tmp)
-		return err
 	}
 	return nil
 }

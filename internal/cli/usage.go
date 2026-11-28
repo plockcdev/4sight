@@ -11,7 +11,7 @@ import (
 var usageDocs embed.FS
 
 var helpTopics = map[string]bool{
-	"upgrade": true, "garbage_collect": true, "spec change implement agent migrate": true, "spec change implement agent migrate up": true,
+	"upgrade": true, "garbage_collect": true, "spec change implement agent migrate": true, "spec change implement agent migrate up": true, "spec change implement agent migrate target": true,
 	"": true, "init": true,
 
 	"spec": true, "spec history": true, "spec export": true, "spec sync-check": true,
@@ -28,7 +28,7 @@ var helpTopics = map[string]bool{
 }
 
 var usageCommands = map[string]bool{
-	"upgrade": true, "garbage_collect": true, "spec change implement agent migrate": true, "spec change implement agent migrate up": true,
+	"upgrade": true, "garbage_collect": true, "spec change implement agent migrate": true, "spec change implement agent migrate up": true, "spec change implement agent migrate target": true,
 	"": true, "init": true,
 
 	"spec": true, "spec history": true, "spec export": true, "spec sync-check": true,
@@ -45,7 +45,7 @@ var usageCommands = map[string]bool{
 }
 
 var plainUsageCommands = map[string]bool{
-	"upgrade": true, "garbage_collect": true, "spec change implement agent migrate": true, "spec change implement agent migrate up": true,
+	"upgrade": true, "garbage_collect": true, "spec change implement agent migrate": true, "spec change implement agent migrate up": true, "spec change implement agent migrate target": true,
 	"": true, "init": true,
 	"spec": true, "spec history": true, "spec status": true, "spec sync-check": true, "spec sync-diff": true,
 	"spec implement": true, "spec implement prompt": true, "spec change": true,

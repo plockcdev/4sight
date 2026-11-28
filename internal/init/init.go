@@ -156,8 +156,9 @@ func setupManagedFilesWithSuggestions(root, metadata string, source fs.FS, sugge
 		{"4sight_AGENTS.md", filepath.Join(metadata, "AGENTS.md"), false},
 		{"coding.md", filepath.Join(metadata, "coding.md"), true},
 		{"coding_suggestions.md", filepath.Join(metadata, "coding_suggestions.md"), false},
+		{"conventions/database_migrations.md", filepath.Join(metadata, "conventions", "database_migrations.md"), false},
 	} {
-		if item.name == "coding_suggestions.md" && !suggestions {
+		if (item.name == "coding_suggestions.md" || item.name == "conventions/database_migrations.md") && !suggestions {
 			continue
 		}
 		if item.preserve {
@@ -170,6 +171,9 @@ func setupManagedFilesWithSuggestions(root, metadata string, source fs.FS, sugge
 		body, err := fs.ReadFile(source, "assets/"+item.name)
 		if err != nil {
 			return fmt.Errorf("read embedded asset %s: %w", item.name, err)
+		}
+		if err := os.MkdirAll(filepath.Dir(item.target), 0o755); err != nil {
+			return fmt.Errorf("create asset directory: %w", err)
 		}
 		if err := os.WriteFile(item.target, body, 0o644); err != nil {
 			return fmt.Errorf("write %s: %w", item.target, err)
@@ -241,8 +245,26 @@ func bootstrapDatabases(database string, source fs.FS, now func() time.Time) err
 			if err := store.run("sql", "-q", string(sql)); err != nil {
 				return fmt.Errorf("apply embedded migration %s: %w", migration.name, err)
 			}
-			if err := store.recordApplied(item.table, migration.id, now().UTC().Truncate(time.Second)); err != nil {
+			if err := store.recordMigration(item.table, migration.id, sql, now().UTC().Truncate(time.Second)); err != nil {
 				return fmt.Errorf("record embedded migration %s in 4sight_migration.%s: %w", migration.id, item.table, err)
+			}
+		}
+		if item.table == "4sight_migration" {
+			columns, err := store.queryCSV("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = '4sight_migration' AND table_name = '4sight_migration' AND column_name = 'sha256'")
+			if err != nil || len(columns) != 1 || len(columns[0]) != 1 {
+				return fmt.Errorf("inspect digest storage: %v", err)
+			}
+			if columns[0][0] == "0" {
+				continue
+			}
+			for _, name := range []string{"4sight_migration", "spec"} {
+				chain, err := readEmbeddedMigrations(source, "migrations/dolt_"+name)
+				if err != nil {
+					return err
+				}
+				if err := store.backfillInternal(source, name, chain); err != nil {
+					return err
+				}
 			}
 		}
 	}
