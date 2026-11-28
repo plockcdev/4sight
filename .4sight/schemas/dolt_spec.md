@@ -195,3 +195,17 @@ database.
 Paths must contain no whitespace, use ASCII letters in either case, digits,
 '/', '.', '_', and '-', contain no repeated '/' separators, and have no empty,
 '.', or '..' segments.
+
+## migration_targets
+
+A migration target records the migration required for a database at a change.
+
+- change: reference to the submitted change
+- database type: the type of database
+- database name: the name of the database
+- migration ID: the required migration, including a retirement migration
+
+A change can have at most one target for each database type and name.
+
+If a change has no target for a database, use the most recent target for that
+database in the change's ancestry. Keep targets with the change history.

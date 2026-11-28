@@ -18,27 +18,31 @@ order, first `4sight_migration`, then `spec`, recording each successfully applie
 ID. Use atomic migration and tracking updates where supported. Otherwise report
 that a failure may require repair, stop, and do not claim success; retry only when
 the recorded and actual state can safely be reconciled. Preserve application
-migration records and do not alter application databases, app migration files,
-or their current/submitted pointers. Internal history is authoritative in `4sight_migration.4sight_migration` and
+migration records, except for the digest backfill described below; do not alter
+application databases, app migration files, or their submitted targets.
+Internal history is authoritative in `4sight_migration.4sight_migration` and
 `4sight_migration.spec`; compare it with embedded chains, not symlinks. Do not
 write internal migration SQL files or create internal symlinks.
 
-In an ordinary application project, ignore and leave untouched any legacy
-internal migration files and symlinks, including `current`; do not require or
-reconcile them. Determine project identity using the rules in the spec design;
-if identity requires a user answer, stop and ask before mutation.
+Ignore legacy filesystem migration pointers; applied history is authoritative.
+When adopting existing histories without digests, use the shared database
+migration convention and verified embedded chains. Before digest-aware preflight,
+under the project lock, validate each legacy history by ID as a complete prefix
+of its chain. Stop on a missing, unexpected, or conflicting entry. Add digest
+storage in a form that accepts legacy records, then backfill each recorded SQL
+entry from the truthful chain bytes without replaying it. Validate the resulting
+digests before enforcing the required digest and continuing the upgrade. Include
+internal histories and application working histories, using source chains for
+application databases. If an application's chain is unavailable or its history
+cannot be reconciled, stop with repair guidance. Make each stage repeatable and
+never replace an existing digest that differs from its SQL file.
 
-When 4sight is developing itself, existing internal `current` symlinks represent
-source migration state, not authoritative applied history. If one is present,
-reconcile it after each recorded migration to the corresponding existing local
-migration file, but only after verifying its filename, parent chain, and bytes
-match the embedded migration. Never follow or replace an unsafe link. If the
-file is missing or differs, leave the link alone, report the conflict, and fail
-without claiming success; do not apply more migrations. When retrying after an
-interruption, derive the last applied ID from the tracking table and repair a
-stale valid link before applying more migrations. A recorded migration must not
-be replayed merely to repair a link. If no internal current symlink exists,
-none is required or created.
+Before backfilling an application history, reconcile any legacy retirement ID.
+Legacy application tracking tables can contain a retirement ID. Verify that it
+names the final `.delete` entry and matches the retirement record. Remove that
+ID from SQL history only after verifying the retirement record; preserve that
+record. If the entry, history, or record disagrees or is ambiguous, stop for
+repair. Do not calculate a SQL digest for a retirement entry.
 
 Before any mutation, check the additional spec manifest using the init
 ownership rule. If the manifest has never been tracked and is absent, create it

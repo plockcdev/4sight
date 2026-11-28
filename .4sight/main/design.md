@@ -27,6 +27,12 @@ If both histories are valid but at least one is behind, report upgrade required,
 except for the explicitly permitted upgrade and self-hosted agent migration
 operations. If both are current, allow the command to proceed.
 
+When internal histories use the legacy ID-only format, validate their IDs as
+complete prefixes of the embedded chains. Permit only `upgrade` to proceed with
+such histories; direct other database commands to upgrade. Reject an invalid or
+ambiguous history rather than treating it as an upgradeable legacy history.
+Upgrade performs the digest backfill before normal operation resumes.
+
 Serialize validation and database access as needed with upgrade and application
 migration so that a concurrent upgrade cannot invalidate a successful check.
 Preflight does not inspect or migrate application databases.

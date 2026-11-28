@@ -40,9 +40,9 @@ embed that directory in the binary.
 For each internal database, select the final migration ID that the binary's
 implemented code requires. Copy the complete validated parent-linked source
 chain through that ID into the embedded assets, including newly authored
-migrations even if the source `current` symlink is still behind. The expected ID
+migrations not yet applied to the working database. The expected ID
 must match the last embedded migration. Do not infer the intended build version
-from a target project's symlinks or embed later migrations not implemented by this
+from a target project's applied history or embed later migrations not implemented by this
 binary. Internal migration assets are authoritative at runtime.
 
 ## Runtime spec database bootstrap
@@ -69,8 +69,13 @@ the target repo's `.4sight/db`:
   do not claim Dolt is missing. For example, a missing Dolt author identity
   requires configuring that identity before retrying.
 - Apply the embedded `4sight_migration` migration SQL directly from
-the binary, in migration order. Track applied migration IDs in the target's
-`4sight_migration` database.
+the binary, in migration order. Track applied migrations in the target's
+`4sight_migration` database. The original chain creates ID-and-time tracking
+tables before digest storage exists. Record successful entries in that format
+until the chain adds digest storage; then backfill their digests from the
+embedded SQL files and validate them. Record subsequent entries with their
+digests. Do not declare initialization complete until every recorded SQL entry
+has a validated digest. Preserve the original migration files.
 - If the tracking table does not exist, apply the initial
 `4sight_migration` migration first; it creates the table. Then record that
 migration as applied.
@@ -78,14 +83,19 @@ migration as applied.
   report recovery instructions instead of treating a subsequent init as a fresh project.
 - Do not invoke `4sight spec change implement agent migrate up`. That command manages the target
 application's databases.
-- Do not write internal migration files or create internal migration symlinks in
-the target repo. If existing internal current symlinks and source files are
-present, reconcile them to the newly recorded state as specified for upgrade. This bootstrap applies only to 4sight's internal
-`spec` and `4sight_migration` databases.
+- Do not write internal migration files or filesystem migration pointers in
+  the target repo. This bootstrap applies only to 4sight's internal databases.
 - After all embedded 4sight_migration migrations have been applied and recorded,
 do the same for the spec database.
 
 ## Additional spec manifest
+
+Distribute the database migration convention from the source project's
+`.4sight/conventions/database_migrations.md` as an embedded 4sight-owned asset.
+On init and upgrade, install it at the same path in the target project and
+register it in the additional spec manifest. Preserve other manifest entries.
+Import the convention and manifest changes together using the same ownership,
+interruption, and workspace safeguards as the coding suggestions.
 
 Before any mutation, check `.4sight/extra_specs.md`. If it exists and cannot be
 established as a live file tracked at the workspace pointer, fail with the path

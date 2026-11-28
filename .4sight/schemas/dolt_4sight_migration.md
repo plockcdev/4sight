@@ -4,7 +4,7 @@ There needs to exist a db called "4sight_migration"
 
 The `4sight_migration` and `spec` tables track the applied migrations of the
 corresponding internal databases. Each has a user-provided migration ID as its
-primary key and a required second-resolution application timestamp. Their
+primary key and a required second-resolution application timestamp and the SHA-256 digest of the SQL file. Their
 records are authoritative for internal migration state and must correspond to a
 complete prefix of the respective embedded migration chain.
 
@@ -13,7 +13,7 @@ complete prefix of the respective embedded migration chain.
 
 Each managed application database has a dedicated table named for that database,
 containing unique user-provided migration IDs and a required second-resolution
-applied timestamp. These tables are application migration bookkeeping and are
+applied timestamp and SHA-256 digest of the SQL file. These tables are application migration bookkeeping and are
 created when the application database is first introduced. Their names must not
 collide with internal tracking tables or other managed database names. Preserve
 them and their history when an application database is retired.

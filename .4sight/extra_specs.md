@@ -1,1 +1,3 @@
 - `coding_suggestions.md`
+- `conventions/database.md`
+- `conventions/database_migrations.md`

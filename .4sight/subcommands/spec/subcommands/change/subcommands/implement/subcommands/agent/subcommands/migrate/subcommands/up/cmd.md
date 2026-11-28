@@ -31,8 +31,7 @@ target chains under it. Before mutation, verify the submitted source migration
 chains, their expected IDs, and their bytes match the running binary's embedded
 chains. Apply `4sight_migration` first, then `spec`. Their existing internal
 tracking tables are authoritative; never create replacement application tracking
-tables for these names. Record each applied ID once and update its source current
-link only after successful recording. After migration, use `go run ./cmd/4sight`
+tables for these names. Record each applied ID and SQL digest once. After migration, use `go run ./cmd/4sight`
 for verification and `agent done`. If interrupted or a migration fails, report
 the last completed steps and stop for safe reconciliation or repair; never replay
 an uncertain migration. Do not claim the change complete on partial success.
@@ -53,41 +52,22 @@ guidance. This bookkeeping
 is not an internal version upgrade. Existing application tracking tables and
 history must be preserved. Serialize with upgrade and other migration operations.
 
-- consider `.4sight/migrations/<db_type>_<db_name>` as the "migration dir"
-- if 00000000-00000000.sql` in migration dir is missing, fail
-- if the migration dir is missing a "submitted" symlink to an existing file, fail
-- if there is not a path through parent ids from submitted to current, fail
-- if at any point in a submitted to current parent traversal, multiple files
-  are found with the same parent id, fail
-- if the db exists but there is no "current" symlink, fail
-- if current and submitted point to the same file, do nothing
-- determine the start migration file, call it next migration
-  - if the current symlink is present, find migration with it as parent
-  - otherwise 00000000-00000000.sql is the starting point
-- do a loop until the we have applied the "submitted" migration
-  - if the `4sight_migration` table `<db_name>` is missing, fail
-  - for an ordinary SQL entry, apply "next migration" and record its id and current timestamp in
-    `<db_name>` in the migrations db, atomically where supported
-  - after the migration and its tracking record succeed, update current symlink
-  - "next migration" is now the migation that has current as parent
+For each database, resolve its submitted target and validate its chain and
+recorded history under the project lock using the shared convention. Apply
+missing SQL entries in parent order through the target, recording each ID,
+digest and timestamp atomically with the SQL where supported. If the target is
+already applied, do nothing. Stop on missing targets, forks, or inconsistent
+history. Do not use filesystem migration pointers.
 
 If the backend cannot atomically apply and record a migration, make an
 interruption recoverable where possible; otherwise stop and report that manual
 repair may be needed. Never blindly replay a migration whose application is
-uncertain. On retry, validate recorded history and safely reconcile a stale
-current symlink to a verified recorded migration before applying more. Report
-partial results and enough information for repair, such as the database,
-migration ID, and directory. Do not claim success while the symlink and
-recorded applied history disagree.
-
-
-Before normal existence and current-pointer checks, reconcile any incomplete
-retirement using the migration design.
+uncertain. Report the database and last completed migration on failure.
+Reconcile incomplete retirement before ordinary existence checks.
 
 For a final retirement entry, first apply all pending preceding SQL migrations
 in order. Execute no SQL for the retirement itself; perform the retirement
-protocol in the migration design, recording its migration and updating current
-only as part of its recoverable completion. A completed retirement is skipped on later
+protocol in the migration design, recording its retirement only as part of its recoverable completion. A completed retirement is skipped on later
 runs, including after garbage collection. Fail on a missing retirement entry for a deleted
 submitted schema whose database was created, or a retirement entry that is not final. Never recreate
 a retired database from its retained chain.

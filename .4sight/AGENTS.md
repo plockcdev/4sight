@@ -7,6 +7,11 @@ Do not treat CHANGELOG as a spec input
 Always read `.4sight/design.md` before working in the project. It describes the
 overall program design.
 
+.4sight/conventions carry development conventions, such as for persisting data.
+Review the file names for the topics, and read them when relevant and tracked by
+the extra_specs manifest, if a convention is not listed in extra_specs, then it
+does not apply, do not read it..
+
 4sight is intended to manage application schema specifications and migrations.
 Unless another database is already established, default to file-backed Dolt
 without a daemon. The spec authoring and implementation prompts establish the
@@ -20,8 +25,9 @@ mechanism is deferred.
 Database schema specifications live in `.4sight/schemas`. Other specifications
 describe the program and its commands:
 
-- `.4sight/design.md` and `.4sight/coding.md` contain the overall design and
+- `.4sight/design.md` and `.4sight/coding.md` contain the overall product design and
 coding standards.
+- .4sight/conventions/*.md - 4sight provided implementation conventions
 - `.4sight/extra_specs.md` lists additional program-wide design specifications.
 - `.4sight/main/` contains specifications for the command invoked without a
 subcommand.
@@ -32,10 +38,25 @@ exists only if its directory contains `cmd.md`.
 behavior, and output. Its optional `design.md` and `coding.md` describe
 command-specific design and standards.
 
+The implement prompt governs standard help and usage. Do not restate those
+behaviors in command specs; specify any command-specific requirements instead.
+
 Read the applicable parent design and coding files along a command's path.
 Design files may describe database usage but must not contain SQL DDL or
 statements. See the migrate design for how database schema specifications are
 used.
+
+# 4sight conventions
+
+Implementation conventions to help with rapid app development are encoded into
+conventions and stored in `.4sight/conventions`.
+
+These are active by default. Targeted overrides can go into coding.md. To
+eliminate conventions at the file level, remove the file from extra_specs. New
+conventions will be automatically added to extra_specs.md
+
+These are not to be edited by application developer, changes will be replaced
+during init/upgrade.
 
 # Handling schema or code direct change requests
 

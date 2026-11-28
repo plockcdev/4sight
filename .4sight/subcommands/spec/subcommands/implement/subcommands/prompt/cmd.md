@@ -115,6 +115,20 @@ databases and stop if the requested scope cannot be performed safely.
 
 ### Prepare migrations
 
+For the one-time transition to database-stored targets and digest histories,
+the existing binary and migration workflow bootstrap the target table and
+tracking schema before the new target command is required. Prepare and test
+the transition and new code in isolation first. Apply the bootstrap migrations
+using the existing workflow, then use the new command and database targets.
+For the handoff, verify each target prepared by the existing workflow against
+its chain, then record it for the submitted change. On retry, reuse a matching
+recorded target and stop for repair if it conflicts with the prepared target.
+Preserve and validate existing histories; do not replay recorded migrations.
+The bootstrap tracking schema must permit legacy ID-only writes until the
+backfill is complete. Backfill and enforce the digest requirement as specified
+by upgrade before normal digest-aware preflight is required. Make each stage
+safe to resume and stop for repair if its state is uncertain.
+
 Instruct the agent to read the applicable command and design specs and schema
 specs, and to prepare all migrations needed for the submitted schemas before
 changing code. Infer indexes and constraints needed to meet those specs. Follow
@@ -159,18 +173,19 @@ Reuse it if it correctly implements the net delta; matching schema identity and
 normalized CRC32 identify its intended body but do not prove SQL correctness or
 application. Do not use SHA-256 for matching. Update or remove a known unapplied
 prepared migration if the net delta requires it, preserving applied entries and
-avoiding conflicting chain children. If no SQL is needed, point submitted at the
-verified applied entry. Never modify an applied migration. If application is
+avoiding conflicting chain children. If no SQL is needed, retain the verified
+applied entry as the submitted target. Never modify an applied migration. If application is
 uncertain, follow the migration recovery rules. Keep passing test results only
 when the tested migration and relevant code and requirements remain unchanged;
 rerun affected checks after changes.
 
+Record each prepared target against the submitted change using `4sight spec change implement agent migrate target`. Reuse or update a target on retry only after verifying the chain and history.
+
 For a new database, there is no implemented body or working database to inspect.
 Create the initial migration that creates the empty database, then, if SQL is
 needed, one successor to reach the final submitted schema. The successor contains
-the schema metadata required by the migration design; point submitted at the
-successor. If no SQL is needed after creating the database, explain that and
-leave submitted at the initial migration. On retry, validate and reuse correct
+the schema metadata required by the migration design; record the successor as the submitted target. If no SQL is needed after creating the database, explain that and
+retain the initial migration as the submitted target. On retry, validate and reuse correct
 prepared entries and update or remove known unapplied entries as above. Verify
 the resulting schema in an isolated database before applying to the working
 project. Stop on ambiguous or conflicting state rather than create duplicate
@@ -178,7 +193,7 @@ migrations.
 
 For a deleted submitted schema, use its former path and last implemented body
 from spec history. If the database was created, prepare a final retirement entry
-and point submitted at it; otherwise report that no retirement is needed. Reject
+and record it as the submitted target; otherwise report that no retirement is needed. Reject
 internal database deletion and ambiguous or conflicting database lifecycles.
 Check dependencies and migration ordering. If the change cannot be implemented
 safely without changing specs, stop and explain rather than inventing a schema.
@@ -190,7 +205,7 @@ Instruct the agent to carry out these steps in order:
 1. Prepare the migrations as above, then make the required code changes. Do not
    apply new migrations to the working project during preparation, coding, or
    testing. Configure test projects, database endpoints, tracking records, and
-   links so tests cannot change working state.
+   targets so tests cannot change working state.
 2. When migrations change, apply the target chains to fresh isolated databases
    and run relevant new-code tests. Also test upgrades from representative prior
    databases with histories and data. Check schema and data preservation,
@@ -198,8 +213,7 @@ Instruct the agent to carry out these steps in order:
    behavior as appropriate. Fix failures and rerun affected checks. For a
    code-only change with no migration, run relevant code checks instead.
 3. Once checks pass, run `4sight spec change implement agent migrate up` to apply
-   the prepared application migrations to the working project. Verify histories
-   and current links. If the application specs require an application-owned
+   the prepared application migrations to the working project. Verify histories and targets. If the application specs require an application-owned
    migration history, reconcile it with the verified 4sight history and actual
    database state as specified before using the working database or completing
    implementation. Stop for repair if reconciliation is unsafe. For 4sight developing itself, run the new source with

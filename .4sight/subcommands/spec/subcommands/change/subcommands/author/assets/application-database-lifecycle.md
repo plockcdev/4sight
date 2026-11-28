@@ -20,18 +20,17 @@ timestamps as the ordering authority.
 
 At build time embed the complete validated SQL chain through an explicit expected
 migration ID in the application binary. The expected ID must be the final
-embedded entry required by that binary, not inferred from a working database's
-current link. A deployed application needs neither 4sight nor its source files.
-Database retirement entries are 4sight project lifecycle operations; do not embed
-or execute them as application SQL.
+embedded entry required by that binary, not inferred from a working database's applied history. A deployed application needs neither 4sight nor its source files.
+Retirement entries are not SQL. Specify whether the application or its deployment process retires deployed databases.
 
 ## Applied history and initialization
 
 Keep an application-owned durable migration history for each database, with a
-unique migration ID and application timestamp for each successful entry. Specify
+unique migration ID, SQL SHA-256 digest and application timestamp for each successful entry. Specify
 its persisted structure and constraints in the schema spec. It is authoritative
 for the application's database lifecycle, not a filesystem link or 4sight's
-internal tracking table. The initial database creation entry is recorded in this
+internal tracking table. The application may keep distinct histories for all
+its databases in its own separate migrations database. The initial database creation entry is recorded in this
 history once creation and tracking setup succeed. The application's creation
 operation may implement that entry using backend-supported operations rather
 than running SQL against a nonexistent database, but must have equivalent
@@ -73,8 +72,7 @@ its own bookkeeping. The application's history must agree with that applied
 chain before the application uses the working database. During implementation,
 reconcile the application history using the verified 4sight history and actual
 database state after 4sight applies migrations. Record only entries whose
-application is established; never infer success from a submitted link or an
-embedded file. Make reconciliation repeatable and safe after interruption. If
+application is established; never infer success from a submitted target or an embedded file. Make reconciliation repeatable and safe after interruption. If
 either history or the database state is ambiguous or conflicts, stop for repair
 without replaying migrations or inventing records. Do not assume 4sight's
 bookkeeping is present in deployed environments.
