@@ -13,6 +13,9 @@ process and keep it open for queries during process execution to avoid process
 start costs.
 
 
-Schema migrations are manged by the application, see
-`conventions/database_migrations.md` for details on how application db bootstrap
-and migrations are handled.
+When the database migration convention is also active, the application follows
+its application lifecycle unless it specifies a different migration design or
+explicitly excludes migration support. Removing the migration convention from
+the additional spec manifest opts out of that lifecycle independently of this
+database convention. Opting out of application
+conventions does not change 4sight’s own database migration workflows.

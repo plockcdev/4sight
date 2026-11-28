@@ -49,6 +49,47 @@ corrected. Manifest changes and added or removed specs appear in the composite
 diff and receive file reviews. List all live additional specs in author, review,
 and implementation prompts and instruct agents to read them as applicable.
 
+## Agent prompt specification context
+
+Author, review, and implementation prompts include the full bodies of the
+program-wide `design.md` and `coding.md` and all live schema specs. List all
+other live code spec paths, including the manifest and its registered files,
+without embedding their bodies. Exclude text assets from spec lists.
+
+Provide the command's composite diff path and instruct the agent to read the
+diff and the full current bodies of changed specs. Use the diff to identify
+removed and renamed paths, which may have no current body. Instruct the agent
+to read applicable parent design and coding files, directly applicable specs,
+requirements dependencies, and additional program-wide specs as applicable.
+When a higher-scope design changes, evaluate affected descendant designs for
+alignment. Select additional context from the saved request for authoring and
+review, and from the user's request for scoped implementation, even when the diff is
+empty. Commands may add context and instructions needed for their workflows.
+
+## Requirements-document references
+
+Specs can refer to documents through Markdown links or backtick-quoted
+project-relative paths. Authoring, review, and implementation agents interpret
+the surrounding context to identify requirements dependencies, distinguishing
+them from examples, output paths, and other mentions. Inspect each dependency
+and verify it is a managed spec at the applicable pointer or a tracked text
+asset, as appropriate. An existing local file alone does not establish that
+its contents are managed.
+
+These checks are performed by agents; sync-check, submission, and
+implementation prompt generation do not parse references or independently
+enforce reference completeness.
+
+## 4sight-owned coding suggestions
+
+`.4sight/coding_suggestions.md` is a 4sight-owned managed spec. It applies only
+as directed by `coding.md`, subject to project overrides. Authors, reviewers,
+and implementers consider its effect on applicable standards. Put
+project-specific overrides in `.4sight/coding.md`; do not edit the generated
+suggestions to customize a project. Init and upgrade maintain the suggestions
+and its manifest entry. Do not remove the entry merely because `coding.md`
+does not reference the suggestions.
+
 ## Identifying the project during implementation
 
 To decide whether a project is 4sight developing itself, compare the Git

@@ -18,6 +18,13 @@ automatically creates or upgrades databases at runtime or that deployed
 instances have been migrated. Specify application database access and any
 deployment lifecycle requirements separately when needed.
 
+When 4sight develops itself, its managed application schemas describe the `spec`
+and `4sight_migration` databases used by 4sight. Their working databases and
+submitted migration targets participate in the managed application workflow.
+Each 4sight installation also has its own internal databases, initialized and
+upgraded from migrations embedded in its binary; their applied histories are
+tracked independently of a managed project's submitted migration targets.
+
 When existing local data needs to be brought into the established database,
 suggest a one-off import tool to run after database setup and before using the
 application. This is not an application spec subcommand by default; account for

@@ -24,6 +24,8 @@ submit.
 If the implemented and submitted pointers are the same, report that there is no
 pending submitted change to implement. Still provide the scoped direct-request
 instructions below so an agent can use them when applicable; otherwise stop.
+For a scoped direct request, provide an empty composite diff when the pointers
+match.
 
 ## Read Specs
 
@@ -32,20 +34,24 @@ referenced standards and command-path overrides, unless directly instructed
 otherwise by the user. Explain the inherited applicability exception for the
 4sight-owned coding suggestions when listing additional specs.
 
-Embed the 4sight migration design from `.4sight/subcommands/migrate/design.md`
-in the binary at build time and include its contents in the implementation
-prompt as 4sight's migration guidance. This guidance applies to ordinary
+Embed the 4sight-managed migration design and shared chain rules from
+`.4sight/conventions/database_migrations.md` in the binary at build time and
+include them in the implementation prompt as 4sight's migration guidance.
+Do not include the application lifecycle as a requirement when the application
+has opted out of the convention. This guidance applies to ordinary
 application projects as well as 4sight itself; it is not an application spec.
 Keep the embedded copy synchronized with the source design when implementing
 changes to it. Do not require the target project to contain this file.
 
-Tell agent to read:
-
-- all the design spec for top level and all subcommands
-- all the schemas in `.4sight/schemas`
+Apply the inherited agent prompt specification context rules to the submitted
+specs and the implemented-to-submitted composite diff.
 
 Do not list text assets in the code spec list. Instruct the agent to inspect text asset
 changes in the composite diff and read relevant text asset files from disk.
+
+Instruct the agent to apply the inherited requirements-document reference and
+coding suggestion rules. If a required dependency is missing or unmanaged,
+stop and report the spec issue.
 
 ## Check Spec Problems
 
@@ -65,14 +71,12 @@ line numbers will be outdated.
 
 ## Output
 
-Tell agent the following code spec files inform the app behavior, then list the
-spec files that exist
+Tell agent the listed code spec files inform the app behavior.
 
 Text assets are omitted from that list. The composite diff may include text asset
 changes, and every changed text asset receives a file-level review entry.
 
-Also separately list the schemas found in the `.4sight/schemas` directory
-telling the agent to read those as well, group by the db type.
+Group the included schema specs by database type.
 
 ### Identify the project
 

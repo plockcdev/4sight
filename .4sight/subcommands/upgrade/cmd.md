@@ -49,12 +49,20 @@ ownership rule. If the manifest has never been tracked and is absent, create it
 with the entry required by init. If it has been tracked but is absent, stop
 and direct the user to restore it or resolve its deletion through the spec
 workflow. If the tracked manifest has unimported edits, stop and direct the user
-to import or restore them. Preserve existing entries and add the entry required
-by init if missing.
+to import or restore them. Preserve existing entries and add the suggestions
+entry required by init if missing.
 
-Update the 4sight-owned suggestions file from the embedded asset. Record the
-resulting manifest and suggestions changes together in one workspace spec
-change, when either differs from its workspace body. Do not import other disk
+For each embedded convention, add its manifest entry only when first introducing
+it. Use workspace ancestry to distinguish a previously registered convention
+whose entry was removed from one never registered. Preserve a removed entry as
+an opt-out, even while updating its file. If history or an existing file makes
+first introduction ambiguous, stop with repair guidance rather than activate it.
+A user can re-register an opted-out convention through the spec workflow.
+
+Update the 4sight-owned suggestions and conventions from the embedded assets.
+Record resulting manifest, suggestions, and registered convention changes in
+one workspace spec change when any differs from its workspace body. Updating an
+opted-out file does not register or import it. Do not import other disk
 edits or change submitted or implemented pointers. Preserve prior reviews and
 history; a prior review does not review the new change. Report any workspace
 change created. Serialize and revalidate these checks before mutation. Use

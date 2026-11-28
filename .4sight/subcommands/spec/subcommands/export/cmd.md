@@ -16,3 +16,6 @@ the live manifest or an additional spec at the workspace pointer, including an
 additional spec in a nested directory. Restore its workspace body at that path.
 Reject paths that do not identify the live manifest or an additional spec.
 Existing command locators remain supported.
+
+When exporting a convention, apply the convention permission and recovery
+rules specified by init.

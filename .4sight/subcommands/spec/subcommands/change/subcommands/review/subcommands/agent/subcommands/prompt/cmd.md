@@ -11,12 +11,10 @@ even when a review exists, include the user's new information about the prior
 review or discovered mistake in the review context, and identify the next
 attempt number. Do not alter prior attempts.
 
-Instruct the reviewer to apply the inherited change design's requirements-document
-reference checks, including the reference formats, contextual distinction,
-management verification, and readiness consequence.
-
-Instruct the agent to follow the inherited change design for 4sight-owned
-coding suggestions and project overrides.
+Instruct the reviewer to apply the inherited requirements-document reference
+and coding suggestion rules. Report missing or unmanaged requirements documents
+and mark the change not ready. Call out a mismatch between an edited design and
+a parent-scoped design even if the change did not introduce it.
 
 Review the specifications for clarity, completeness, and consistency. They
 describe intended behavior, which may not yet be implemented; do not treat
@@ -36,15 +34,12 @@ tested. Users should commit Dolt database files alongside application changes;
 a Git-based rollback mechanism is deferred. Respect project-specific requirements. Treat
 4sight's working database bootstrap and migration workflow as established.
 For database-backed applications, assess the application initialization and
-upgrade lifecycle against the authoring reference's default, respecting an
-established alternative or an explicit exclusion of migration support. Do not
+upgrade lifecycle against the database migration convention when the database
+convention applies, respecting an established alternative or an explicit
+exclusion of migration support. Do not
 assume 4sight's working-database migrations upgrade deployed instances. Identify
 missing application access, deployment lifecycle, or existing-data import
 decisions when they matter to the specified behavior.
-
-Embed the author command's `assets/application-database-lifecycle.md` at build
-time and include it in the review prompt. Keep the embedded copy synchronized
-with the source asset; do not require it in the target project.
 
 The meta info is id of the current workspace change, the current submitted
 change, and the change prompt (if not empty). Explicitly identify the workspace
@@ -100,13 +95,9 @@ Call this the composite diff.
 
 ## Calculate diffs
 
-Show agent all live workspace db spec paths in a "Current Workspace DB Specs"
-section (these should all be in schemas subdir). Do not list assets or deleted
-files.
-
-Show agent all live workspace code spec paths in a "Current Workspace Specs"
-section, except for the db spec files already printed. Do not list assets or
-deleted files.
+Apply the inherited agent prompt specification context rules to workspace specs
+and the composite diff. Group schema specs in a "Current Workspace DB Specs"
+section and other code specs in a "Current Workspace Specs" section.
 
 List code and schema specs that were deleted between the submitted and
 workspace pointers. Include a spec only if its latest state at the submitted
@@ -115,17 +106,10 @@ Separate code specs and schema specs into different lists. Do not include
 text assets in these lists; text asset deletions are covered in the composite diff and
 file reviews.
 
-Output prompt instructs agent to read the composite diff file to see all the
-changes since the last submitted specification (user does not know what a
-pointer is), to read the full workspace spec of any file referenced in the diff,
-to read all the db spec files, and to read any workspace spec files related to
-either changed files or the change prompt such as command parent design specs or
-parent coding standards. Instruct the reviewer to follow applicable coding
-standards, including referenced standards and command-path overrides, and assess
-changed specifications against them, unless directly instructed otherwise by
-the user.
-
-Provide the path to the composite diff file.
+Tell the agent the composite diff shows all changes since the last submitted
+specification. Instruct the reviewer to follow applicable coding standards,
+including referenced standards and command-path overrides, and assess changed
+specifications against them, unless directly instructed otherwise by the user.
 
 ## Response
 

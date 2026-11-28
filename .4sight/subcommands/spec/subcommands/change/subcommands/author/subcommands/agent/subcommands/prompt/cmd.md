@@ -21,20 +21,16 @@ at `.4sight/changes/<workspace_change_id>/unified.diff`, including code specs,
 schema specs, and tracked text assets. Use the file path at each pointer when
 rendering path transitions.
 
-Output the workspace change ID, submitted change ID, the composite diff path,
-all live workspace code spec paths, and all live workspace schema spec paths.
-Do not list assets as specs. Instruct the agent to read the composite diff, the
-full relevant workspace specs, all relevant database schema specs, and related
-design and coding standards. Instruct the agent to follow applicable coding
-standards, including referenced standards and command-path overrides, unless
-directly instructed otherwise by the user.
+Output the workspace change ID and submitted change ID. Apply the inherited
+agent prompt specification context rules to workspace specs and the saved
+request. Instruct the agent to follow applicable coding standards, including
+referenced standards and command-path overrides, unless directly instructed
+otherwise by the user.
 
-Include instructions for the agent to apply the inherited change design's
-requirements-document reference checks while authoring, including the reference
-formats, contextual distinction, management verification, and resolution.
-
-Instruct the agent to follow the inherited change design for 4sight-owned
-coding suggestions and project overrides.
+Instruct the agent to apply the inherited requirements-document reference and
+coding suggestion rules. Register an eligible omitted program-wide requirements
+document in the additional spec manifest when appropriate; resolve missing
+documents or explain any unresolved dependency.
 
 Include the saved user request. Instruct the agent to consider both code and schema specifications for every
 request and edit all relevant specs on disk, including both kinds when the
@@ -53,16 +49,11 @@ asset focused on routing, invocation, and applicable global rules.
 When introducing a managed application database, follow the standard application
 tracking table requirements in the schema spec.
 
-Embed the application database lifecycle reference from the author command's
-`assets/application-database-lifecycle.md` at build time and include it in the
-author prompt.
-Keep the embedded copy synchronized with the source asset. Do not require the
-target project to contain the asset.
-
 If the application uses a database, instruct the author to specify its
 initialization and upgrade lifecycle, including deployed instances and existing
-data. Use the reference as the default design unless the application has a
-different migration design or its spec explicitly excludes migration support.
+data. Apply the application lifecycle in the database migration convention only
+when the database convention applies; respect an established alternative or an
+explicit exclusion of migration support.
 Capture application behavior in design or command specs and persisted tracking
 requirements in schema specs. Preserve established choices and ask the user
 when consequential decisions cannot be inferred. Distinguish the application's

@@ -90,12 +90,32 @@ do the same for the spec database.
 
 ## Additional spec manifest
 
-Distribute the database migration convention from the source project's
-`.4sight/conventions/database_migrations.md` as an embedded 4sight-owned asset.
-On init and upgrade, install it at the same path in the target project and
-register it in the additional spec manifest. Preserve other manifest entries.
-Import the convention and manifest changes together using the same ownership,
-interruption, and workspace safeguards as the coding suggestions.
+Embed all convention files from the source project's `.4sight/conventions`
+directory as 4sight-owned assets. Install them at the same paths in the target
+project. On init, register each in the additional spec manifest. Upgrade
+maintains the files and their registrations as specified by upgrade. Preserve
+other manifest entries. Import convention and manifest changes together using
+the same ownership, interruption, and workspace safeguards as the coding
+suggestions.
+
+Use the project identity rules in the spec design to identify 4sight developing
+itself. Treat an ambiguous identity as an ordinary application without asking.
+In ordinary applications, make `.4sight/conventions` and all its contents
+readable and directories traversable, and remove all write bits. Preserve file
+executable bits and unrelated permissions. Do not apply these restrictions
+when 4sight develops itself.
+
+Serialize convention updates and permission changes. Temporarily grant the
+permissions needed for writes, including spec export, and restore restrictions
+before reporting success, even if content did not change. After failure or
+interruption, restore restrictions when safe; on retry, reconcile incomplete
+operations before reporting success. Report permission and recovery failures
+with the affected path and repair guidance. Do not follow symlinks; stop and
+report unsafe or ambiguous entries without modifying their targets.
+
+These permissions discourage accidental edits; they do not give 4sight
+exclusive write access. The owner, privileged processes, and other processes
+running as the same user can change them.
 
 Before any mutation, check `.4sight/extra_specs.md`. If it exists and cannot be
 established as a live file tracked at the workspace pointer, fail with the path
