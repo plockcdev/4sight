@@ -13,9 +13,9 @@ process and keep it open for queries during process execution to avoid process
 start costs.
 
 
-When the database migration convention is also active, the application follows
-its application lifecycle unless it specifies a different migration design or
-explicitly excludes migration support. Removing the migration convention from
-the additional spec manifest opts out of that lifecycle independently of this
-database convention. Opting out of application
-conventions does not change 4sight’s own database migration workflows.
+When `conventions/database_migrations.md` is listed in `extra_specs.md`, its
+application lifecycle applies. Application specs may override specific
+requirements and should state each override clearly. Removing the migration
+convention from the manifest opts out of that lifecycle independently of this
+database convention. Opting out of application conventions does not change
+4sight’s own database migration workflows.

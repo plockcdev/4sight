@@ -2,7 +2,6 @@ package spec
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,6 +15,7 @@ func TestImplementPromptUsesDatabaseBodies(t *testing.T) {
 	writeFile(t, filepath.Join(root, "schemas", "notes.txt"), "skip\n")
 
 	st := &fakeStore{specs: []importedSpec{
+		{dir: "", name: "design.md", body: "program design from db\n"},
 		{dir: "main", name: "design.md", body: "main design from db\n"},
 		{dir: "subcommands/spec", name: "design.md", body: "spec design from db\n"},
 		{dir: "subcommands/spec/subcommands/implement/subcommands/prompt", name: "cmd.md", body: "prompt from db\n"},
@@ -31,23 +31,26 @@ func TestImplementPromptUsesDatabaseBodies(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := out.String()
-	if !strings.Contains(got, "Read these design and command specification documents from the spec database") {
-		t.Fatalf("missing spec docs section: %q", got)
+	if !strings.Contains(got, "These design documents inform implementation:") {
+		t.Fatalf("missing design docs section: %q", got)
 	}
 	for _, want := range []string{
+		"----- SPEC .4sight/design.md -----",
+		"program design from db",
 		"----- SPEC .4sight/coding.md -----",
 		"coding from db",
+		"----- SPEC .4sight/policies/audio.md -----",
+		"audio policy from db",
 		".4sight/main/design.md",
 		".4sight/subcommands/spec/design.md",
 		".4sight/subcommands/spec/subcommands/implement/subcommands/prompt/cmd.md",
 		".4sight/extra_specs.md",
-		".4sight/policies/audio.md",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q: %q", want, got)
 		}
 	}
-	for _, excluded := range []string{"main design from db", "spec design from db", "prompt from db", "audio policy from db"} {
+	for _, excluded := range []string{"main design from db", "spec design from db", "prompt from db"} {
 		if strings.Contains(got, excluded) {
 			t.Fatalf("embedded unrelated code body %q", excluded)
 		}
@@ -61,8 +64,14 @@ func TestImplementPromptUsesDatabaseBodies(t *testing.T) {
 	if strings.Contains(got, "asset should not appear") {
 		t.Fatalf("included text asset as code spec: %q", got)
 	}
-	if !strings.Contains(got, "Read these database schema specifications:") {
+	if !strings.Contains(got, "These database schema specifications define persisted data:") {
 		t.Fatalf("missing schemas section: %q", got)
+	}
+	if strings.Index(got, "These design documents inform implementation:") > strings.Index(got, "These database schema specifications define persisted data:") {
+		t.Fatalf("schema section precedes design documents: %q", got)
+	}
+	if strings.Index(got, "These database schema specifications define persisted data:") > strings.Index(got, ".4sight/main/design.md") {
+		t.Fatalf("code spec listing precedes schema section: %q", got)
 	}
 	if strings.Contains(got, ".4sight/schemas/dolt_4sight_migration.md") {
 		t.Fatalf("included disk-only schema: %q", got)
@@ -73,7 +82,7 @@ func TestImplementPromptUsesDatabaseBodies(t *testing.T) {
 	if strings.Contains(got, "notes.txt") {
 		t.Fatalf("listed non-md schema: %q", got)
 	}
-	for _, want := range []string{"Compare implemented and submitted spec bodies", "For a full implementation", "For an explicitly code-only request", "For an explicitly schema-only request", "embedded chain", "at most one SQL successor", "data transformations", "known unapplied prepared migrations", "no-SQL schema equivalence", "misplaced requirements", "coding suggestions apply only as directed by coding.md", "registration alone does not make them applicable"} {
+	for _, want := range []string{"Compare implemented and submitted spec bodies", "For a full implementation", "For an explicitly code-only request", "For an explicitly schema-only request", "embedded chain", "at most one SQL successor", "data transformations", "known unapplied prepared migrations", "no-SQL schema equivalence", "misplaced requirements", "Read and follow all conventions listed in extra_specs.md"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q", want)
 		}
@@ -123,23 +132,23 @@ func TestImplementPromptOmitsDiskOnlySpecs(t *testing.T) {
 	}
 }
 
-func TestMigrationGuidanceMatchesSource(t *testing.T) {
-	source, err := os.ReadFile("../../.4sight/conventions/database_migrations.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Split(string(source), "## Application lifecycle")[0] != migrationGuidance {
-		t.Fatal("embedded migration guidance differs from source design")
-	}
+func TestImplementPromptDoesNotEmbedMigrationConvention(t *testing.T) {
 	root := newMetadata(t)
+	st := &fakeStore{specs: []importedSpec{
+		{dir: "", name: "extra_specs.md", body: "- `conventions/database_migrations.md`\n"},
+		{dir: "conventions", name: "database_migrations.md", body: "managed migration convention body\n"},
+	}}
 	var out bytes.Buffer
-	if err := runImplementPrompt(root, &fakeStore{}, &out); err != nil {
+	if err := runImplementPrompt(root, st, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"4SIGHT MIGRATION GUIDANCE", "-- 4sight-schema-crc32:", "<id>-<parent_id>.sql", "Normalize line endings to LF"} {
+	for _, want := range []string{"----- SPEC .4sight/conventions/database_migrations.md -----", "managed migration convention body", "When conventions/database_migrations.md is listed", "For the one-time transition to database-stored targets and digest histories", "at most one SQL successor"} {
 		if !strings.Contains(out.String(), want) {
-			t.Fatalf("missing migration guidance %q", want)
+			t.Fatalf("missing convention instruction %q", want)
 		}
+	}
+	if strings.Contains(out.String(), "4SIGHT MIGRATION GUIDANCE") || strings.Contains(out.String(), "Maintain one parent-linked migration chain for each database.") {
+		t.Fatalf("embedded migration convention in prompt: %q", out.String())
 	}
 }
 

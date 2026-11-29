@@ -31,17 +31,15 @@ match.
 
 Instruct the agent to read and follow applicable coding standards, including
 referenced standards and command-path overrides, unless directly instructed
-otherwise by the user. Explain the inherited applicability exception for the
-4sight-owned coding suggestions when listing additional specs.
+otherwise by the user. Explain that all conventions listed in `extra_specs.md` apply.
 
-Embed the 4sight-managed migration design and shared chain rules from
-`.4sight/conventions/database_migrations.md` in the binary at build time and
-include them in the implementation prompt as 4sight's migration guidance.
-Do not include the application lifecycle as a requirement when the application
-has opted out of the convention. This guidance applies to ordinary
-application projects as well as 4sight itself; it is not an application spec.
-Keep the embedded copy synchronized with the source design when implementing
-changes to it. Do not require the target project to contain this file.
+When `conventions/database_migrations.md` is listed in `extra_specs.md`, instruct
+the agent to read and follow it, including clearly documented project-specific
+overrides. Removing it from the manifest opts out of the application lifecycle.
+This convention applies to ordinary projects and 4sight itself; it is not an
+application spec. Do not embed the convention in the prompt or require the
+project to contain a duplicate. Preserve 4sight-specific working database
+migration rules in the implementation instructions below.
 
 Apply the inherited agent prompt specification context rules to the submitted
 specs and the implemented-to-submitted composite diff.
@@ -71,12 +69,12 @@ line numbers will be outdated.
 
 ## Output
 
-Tell agent the listed code spec files inform the app behavior.
+First print the designated design documents, with the lead-in “These design documents inform implementation:”. Include the program-wide design and coding documents and all additional design documents listed in `extra_specs.md`, before any spec path listings.
 
 Text assets are omitted from that list. The composite diff may include text asset
 changes, and every changed text asset receives a file-level review entry.
 
-Group the included schema specs by database type.
+Print schema specifications after the design documents, grouped by database type, under the lead-in “These database schema specifications define persisted data:”. Include each schema body in its group without a separate instruction to read schemas already printed.
 
 ### Identify the project
 

@@ -2,7 +2,6 @@ package spec
 
 import (
 	"bytes"
-	_ "embed"
 	"fmt"
 	"io"
 	"os"
@@ -13,23 +12,16 @@ import (
 	"text/template"
 )
 
-//go:embed assets/migration-design.md
-var migrationGuidance string
-
 const implementPromptTemplate = `{{if .AlreadyImplemented}}There is no pending submitted change to implement. Continue only for a covered scoped direct request.
 
-{{end}}Read these design and command specification documents from the spec database to understand the application behavior. These code specification files inform application behavior; read applicable inherited design and coding standards. Additional program-wide specifications apply across the program, except that the 4sight-owned coding suggestions apply only as directed by coding.md, subject to its overrides; registration alone does not make them applicable:
-{{range .CodeSpecs}}{{if .Embed}}
+{{end}}These design documents inform implementation:
+{{range .DesignDocs}}
 ----- SPEC {{.Path}} -----
 {{.Body}}{{if not (endsInNewline .Body)}}
 {{end}}----- END SPEC -----
-{{else}}- {{.Path}}
-{{end}}{{end}}{{if .RemovedCodeSpecs}}
-These code specs were removed (their workspace bodies are empty):
-{{range .RemovedCodeSpecs}}- {{.}}
-{{end}}{{end}}
-Read these database schema specifications:
-Group the schemas by database type:
+{{end}}
+Read and follow all conventions listed in extra_specs.md.
+These database schema specifications define persisted data:
 {{range .SchemaGroups}}
 {{.DBType}}:
 {{range .Specs}}
@@ -37,12 +29,14 @@ Group the schemas by database type:
 {{.Body}}{{if not (endsInNewline .Body)}}
 {{end}}----- END SPEC -----
 {{end}}{{end}}
-{{if .CompositeDiffPath}}Read the composite diff at {{.CompositeDiffPath}} and full current bodies of changed specs; identify removed and renamed paths there. Read applicable parent design and coding files, directly applicable specs, requirements dependencies, and additional program-wide specs. Evaluate affected descendant designs when a higher-scope design changes. Select context from the user request for scoped implementation even when the diff is empty. Text assets are omitted from the spec list; read relevant text asset files from disk.
+{{if .CodeSpecs}}These code specifications describe commands and behavior; read the applicable specifications from the spec database:
+{{range .CodeSpecs}}- {{.Path}}
+{{end}}{{end}}{{if .RemovedCodeSpecs}}
+These code specs were removed (their workspace bodies are empty):
+{{range .RemovedCodeSpecs}}- {{.}}
+{{end}}{{end}}{{if .CompositeDiffPath}}Read the composite diff at {{.CompositeDiffPath}} and full current bodies of changed specs; identify removed and renamed paths there. Read applicable parent design and coding files, directly applicable specs, and requirements dependencies. Evaluate affected descendant designs when a higher-scope design changes. Select context from the user request for scoped implementation even when the diff is empty. Text assets are omitted from the spec list; read relevant text asset files from disk.
 {{end}}
-The following is 4sight's migration guidance, not an application spec. Read it when preparing migrations:
-
------ 4SIGHT MIGRATION GUIDANCE -----
-{{.MigrationGuidance}}----- END 4SIGHT MIGRATION GUIDANCE -----
+When conventions/database_migrations.md is listed in extra_specs.md, read and follow that convention, including clearly documented project-specific overrides. Removing it from the manifest opts out of the application lifecycle. This convention applies to ordinary projects and 4sight itself; it is not an application spec. Do not rely on an embedded copy or require a duplicate outside the manifest. Preserve 4sight-specific working database migration rules in the implementation instructions below.
 
 Follow applicable coding standards, including referenced standards and command-path overrides, unless directly instructed otherwise by the user. Inspect requirements dependencies referenced by Markdown links or backtick-quoted project-relative paths, distinguishing requirements from examples, output paths and other mentions. Verify each dependency is a managed spec at the submitted pointer or a tracked text asset as appropriate; a local file alone is insufficient. Stop and report missing or unmanaged dependencies.
 
@@ -86,9 +80,13 @@ Ensure each current internal database migration ID is embedded in the binary and
 `
 
 type promptCodeSpec struct {
-	Path  string
-	Body  string
-	Embed bool
+	Path string
+	Body string
+}
+
+type promptDesignDoc struct {
+	Path string
+	Body string
 }
 
 type promptSchemaGroup struct {
@@ -98,6 +96,7 @@ type promptSchemaGroup struct {
 
 type implementPromptData struct {
 	AlreadyImplemented bool
+	DesignDocs         []promptDesignDoc
 	CodeSpecs          []promptCodeSpec
 	RemovedCodeSpecs   []string
 	SchemaGroups       []promptSchemaGroup
@@ -107,7 +106,6 @@ type implementPromptData struct {
 	UsageFlag          string
 	CompleteCommand    string
 	ProjectIdentity    string
-	MigrationGuidance  string
 }
 
 func ImplementPrompt(cwd string) error {
@@ -155,11 +153,10 @@ func runImplementPrompt(metadataRoot string, st store, stdout io.Writer) error {
 		return fmt.Errorf("list spec bodies: %w", err)
 	}
 	data := implementPromptData{
-		MigrationGuidance: migrationGuidance,
-		MigrateUpCommand:  "`4sight spec change implement agent migrate up`",
-		UsageCommand:      "`usage`",
-		UsageFlag:         "`--usage`",
-		CompleteCommand:   "`4sight spec change implement agent done`",
+		MigrateUpCommand: "`4sight spec change implement agent migrate up`",
+		UsageCommand:     "`usage`",
+		UsageFlag:        "`--usage`",
+		CompleteCommand:  "`4sight spec change implement agent done`",
 	}
 	if state, ok := st.(interface {
 		changePointers() (string, string, error)
@@ -210,21 +207,62 @@ func runImplementPrompt(metadataRoot string, st store, stdout io.Writer) error {
 		}
 	}
 	var removedCodeDocs []specDoc
+	docByPath := make(map[string]specDoc, len(docs))
+	for _, doc := range docs {
+		docByPath[specRelPath(doc.Dir, doc.Name)] = doc
+	}
+	var additionalPaths []string
+	if manifest, ok := docByPath[extraSpecsManifest]; ok && !manifest.Deleted {
+		var err error
+		additionalPaths, err = parseExtraSpecs(manifest.Body)
+		if err != nil {
+			return fmt.Errorf("parse tracked additional specification manifest: %w", err)
+		}
+	}
+	designPaths := map[string]bool{"design.md": true, "coding.md": true}
+	for _, path := range additionalPaths {
+		doc, ok := docByPath[path]
+		if !ok || doc.Deleted {
+			return fmt.Errorf("additional specification %s listed in %s is missing from the spec database", path, extraSpecsManifest)
+		}
+		designPaths[path] = true
+	}
+	for _, path := range []string{"design.md", "coding.md"} {
+		if doc, ok := docByPath[path]; ok && !doc.Deleted {
+			data.DesignDocs = append(data.DesignDocs, promptDesignDoc{Path: displaySpecPath(doc.Dir, doc.Name), Body: doc.Body})
+		}
+	}
+	for _, path := range additionalPaths {
+		doc := docByPath[path]
+		data.DesignDocs = append(data.DesignDocs, promptDesignDoc{Path: displaySpecPath(doc.Dir, doc.Name), Body: doc.Body})
+	}
+	slices.SortFunc(data.DesignDocs, func(a, b promptDesignDoc) int {
+		if a.Path == ".4sight/design.md" {
+			return -1
+		}
+		if b.Path == ".4sight/design.md" {
+			return 1
+		}
+		if a.Path == ".4sight/coding.md" {
+			return -1
+		}
+		if b.Path == ".4sight/coding.md" {
+			return 1
+		}
+		return strings.Compare(a.Path, b.Path)
+	})
 	for _, doc := range docs {
 		if doc.Dir != "schemas" && !isTextAssetDir(doc.Dir) {
 			if doc.Deleted {
 				removedCodeDocs = append(removedCodeDocs, doc)
 				continue
 			}
+			path := specRelPath(doc.Dir, doc.Name)
+			if designPaths[path] {
+				continue
+			}
 			data.CodeSpecs = append(data.CodeSpecs, promptCodeSpec{
-				Path:  displaySpecPath(doc.Dir, doc.Name),
-				Embed: doc.Dir == "" && (doc.Name == "design.md" || doc.Name == "coding.md"),
-				Body: func() string {
-					if doc.Dir == "" && (doc.Name == "design.md" || doc.Name == "coding.md") {
-						return doc.Body
-					}
-					return ""
-				}(),
+				Path: displaySpecPath(doc.Dir, doc.Name),
 			})
 		}
 	}
