@@ -35,6 +35,69 @@ If an interrupted migration's outcome is uncertain, stop for repair rather
 than replaying it blindly. Serialize migrations and database access, and
 revalidate the history and target before applying changes.
 
+## Migration authoring
+
+Before changing code for a submitted schema change, prepare the migrations
+needed to move each affected database from its verified implemented state to
+the final submitted schema. Infer indexes and constraints required by the
+schema. Do not prepare migrations for unchanged schemas or intermediate spec
+revisions. Account for data transformations as well as DDL, and verify that the
+resulting database and application satisfy the submitted requirements. If no
+SQL is needed, explain the evidence and retain the verified applied entry as
+the submitted target. If the baseline, result, or database state cannot be
+verified, stop and request reconciliation.
+
+Schema specs imply an `id` primary key for entity tables unless they specify a
+different key. Generate this implied key even though it is omitted from the
+schema spec. Do not add a surrogate `id` to a pure join table; use its
+referenced columns as a composite primary key unless specified otherwise.
+Preserve specified natural keys, custom identifier formats, and nonstandard
+primary-key constraints.
+
+Resolve each reference against the referenced table's primary key. For a
+single-column key, name the SQL foreign-key column by appending `_id` to the
+conceptual reference name. For a composite key, create one compatible SQL
+column per key component, named `<reference_name>_<component_name>_id`, and a
+composite foreign-key constraint over those columns in target-key order. Do
+not use one `<reference_name>_id` column for a composite key. If the schema
+does not make the component mapping clear, stop and report the ambiguity.
+Keep `_id` as an SQL implementation convention; schema specs describe
+references semantically.
+
+For an existing live schema, compare the implemented body directly with the
+final submitted body and establish the verified applied chain and actual
+database state. Prepare at most one SQL successor for the net changes required
+for that database. Inspect any prepared successor and its application history
+before reusing it. Reuse it only if it correctly implements the net delta;
+matching schema identity and normalized CRC32 identify its intended body but
+do not prove SQL correctness or application. Do not use SHA-256 for schema
+matching. Update or remove a known unapplied prepared migration when needed,
+preserving applied entries and avoiding conflicting chain children. Never
+modify an applied migration. If application is uncertain, follow the recovery
+rules above. Retain passing test results only while the tested migration,
+relevant code, and requirements remain unchanged; rerun affected checks after
+changes.
+
+For a new database, create the initial migration that creates the empty
+database, then, if SQL is needed, one successor to reach the final submitted
+schema. The successor contains the schema metadata required by the 4sight-
+managed migration design. If no SQL is needed after database creation, explain
+why and retain the initial migration as the submitted target. On retry, validate
+and reuse correct prepared entries and update or remove known unapplied entries
+as above. Verify the resulting schema in an isolated database before applying
+to the working project. Stop on ambiguous or conflicting state rather than
+creating duplicate migrations.
+
+For a deleted submitted schema, use its former path and last implemented body
+from spec history. If its database was created, prepare a final retirement
+entry; otherwise report that no retirement is needed. Record each prepared
+target against the submitted change with
+`4sight spec change implement agent migrate target`. On retry, update or reuse
+a target only after verifying the chain and history. Reject internal database
+deletion and ambiguous or conflicting database lifecycles. Check dependencies
+and migration ordering. If safe implementation requires a schema change, stop
+and explain the required spec change instead of inventing one.
+
 ## 4sight-managed migration design
 
 This section governs 4sight-managed migrations for its internal databases and
@@ -145,6 +208,21 @@ manage internal chains; `spec change implement agent migrate up` manages
 application chains, including 4sight's own chains when it develops itself.
 The spec database records each submitted change's targets. Runtime commands
 never write internal migration SQL files to projects.
+
+### Database-dependent command gating
+
+Before a database-dependent operation, run a read-only preflight that validates
+the embedded migration chain, its expected version, and the recorded history.
+A complete matching history permits access. A valid older prefix requires an
+explicit upgrade; block other database-dependent operations until the upgrade
+completes. Missing, malformed, incomplete, unknown, divergent, or newer history
+is an error and must not be treated as safe to initialize or upgrade. Do not
+mutate databases during preflight. Keep help and usage available without
+preflight. The upgrade operation runs the same validation, then may proceed
+with a valid older prefix. Serialize validation and database access with
+upgrades so a concurrent upgrade cannot invalidate a successful check. An
+explicit initialization of a verified absent or empty target follows the
+initialization checks below instead of this preflight.
 
 ### Removed databases
 

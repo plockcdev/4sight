@@ -14,8 +14,10 @@ import (
 
 const implementPromptTemplate = `{{if .AlreadyImplemented}}There is no pending submitted change to implement. Continue only for a covered scoped direct request.
 
-{{end}}These design documents inform implementation:
-{{range .DesignDocs}}
+{{end}}These design document paths inform implementation:
+{{range .DesignDocPaths}}- {{.}}
+{{end}}The top-level design and coding documents follow:
+{{range .TopLevelDesignDocs}}
 ----- SPEC {{.Path}} -----
 {{.Body}}{{if not (endsInNewline .Body)}}
 {{end}}----- END SPEC -----
@@ -36,11 +38,11 @@ These code specs were removed (their workspace bodies are empty):
 {{range .RemovedCodeSpecs}}- {{.}}
 {{end}}{{end}}{{if .CompositeDiffPath}}Read the composite diff at {{.CompositeDiffPath}} and full current bodies of changed specs; identify removed and renamed paths there. Read applicable parent design and coding files, directly applicable specs, and requirements dependencies. Evaluate affected descendant designs when a higher-scope design changes. Select context from the user request for scoped implementation even when the diff is empty. Text assets are omitted from the spec list; read relevant text asset files from disk.
 {{end}}
-When conventions/database_migrations.md is listed in extra_specs.md, read and follow that convention, including clearly documented project-specific overrides. Removing it from the manifest opts out of the application lifecycle. This convention applies to ordinary projects and 4sight itself; it is not an application spec. Do not rely on an embedded copy or require a duplicate outside the manifest. Preserve 4sight-specific working database migration rules in the implementation instructions below.
+When conventions/database_migrations.md is listed in extra_specs.md, read and follow that convention, including clearly documented project-specific overrides. Removing it from the manifest opts out of the application lifecycle. This convention applies to ordinary projects and 4sight itself; it is not an application spec. Do not rely on an embedded copy or require a duplicate outside the manifest. Follow the implementation workflow below for 4sight-managed migration targets.
 
 Follow applicable coding standards, including referenced standards and command-path overrides, unless directly instructed otherwise by the user. Inspect requirements dependencies referenced by Markdown links or backtick-quoted project-relative paths, distinguishing requirements from examples, output paths and other mentions. Verify each dependency is a managed spec at the submitted pointer or a tracked text asset as appropriate; a local file alone is insufficient. Stop and report missing or unmanaged dependencies.
 
-For a direct implementation request that does not explicitly request spec implementation, compare the request with the applicable submitted code and schema specs. Reject it if the submitted specs do not cover it and explain that relevant spec changes must be submitted first. Otherwise implement and verify only the requested scope, even if the submitted change is already implemented. Do not edit or import specs. Do not follow the full implementation task list below; the explicit code-only and schema-only restrictions still apply. Stop if the work depends on a pending schema migration or cannot be safely separated from other submitted work. Never mark a submitted change implemented unless all required work and verification are complete.
+For a direct implementation request that does not explicitly request spec implementation, verify that it obeys the relevant submitted code and schema specs. If they do not cover it, or if it belongs in a design spec rather than an implementation decision, reject the request and explain that the relevant spec changes must be submitted first. Otherwise implement and verify only the requested scope, even if the submitted change is already implemented. Do not edit or import specs. Do not follow the full implementation task list below; the explicit code-only and schema-only restrictions still apply. Stop if the work depends on a pending schema migration or cannot be safely separated from other submitted work. Never mark a submitted change implemented unless all required work and verification are complete.
 
 Compare implemented and submitted spec bodies, including schema additions, changes, and deletions, and inspect migration state. Do not edit or import specs. Account for startup preflight: do not run newly built binaries against the working project if they would apply migrations outside the requested scope or before the permitted step. Use isolated test projects as needed; stop if this cannot be done safely.
 
@@ -48,23 +50,13 @@ Schema specs define persisted data structure, meaning, relationships, and constr
 
 {{.ProjectIdentity}}
 
-Maintain a durable task list when available, marking steps complete only after success.
+Maintain a durable task list when available, marking steps complete only after success. Do not edit or import specs during implementation. Inspect migration state. If an internal 4sight upgrade predating this change is needed to access the project, stop and report the dependency; do not upgrade the working project during preparation or testing. Use isolated test projects and databases and stop if the requested scope cannot be performed safely.
 
-For the one-time transition to database-stored targets and digest histories, prepare and test the transition in isolation. Apply bootstrap migrations with the existing workflow, verify each prepared target against its chain, and record it for the submitted change. Preserve existing histories and never replay recorded migrations. Backfill and enforce digests before normal digest-aware preflight; stop for repair if a stage is uncertain.
+For a full implementation, compare implemented and submitted schema identities and prepare all migrations needed for the submitted schemas before changing code, following the database migration convention's Migration authoring section. Do not apply migrations to the working project during preparation, coding, or testing.
 
-For a full implementation, compare implemented and submitted schema identities and prepare all necessary migrations before changing code. Follow the migration design for metadata, parent chains, and retirements; reuse matching migrations, and stop on ambiguous baselines or unsafe dependencies. Do not prepare migrations for unchanged schemas. Do not apply migrations to the working project during preparation or testing.
+Make code changes, then verify migration chains on isolated fresh databases and representative prior databases with histories and data. Check ordering, preservation, behavior, tracking, and failure and retry handling as applicable. For code-only changes with no migration, run relevant code checks. Once checks pass, apply prepared migrations with {{.MigrateUpCommand}} and verify histories and targets. For 4sight itself, invoke the new source with go run ./cmd/4sight; do not run 4sight upgrade for the self-hosted application migration. Reconcile any application-owned migration history required by the specs before using the application database or completing implementation. Run {{.CompleteCommand}} only after all required work and verification succeeds, including no-SQL schema equivalence. If the transition cannot be performed safely, stop and explain the required repair or staged rollout.
 
-Read the applicable schema and migration design specifications. Infer indexes and constraints. Entity tables have an implied id primary key unless specified otherwise; pure join tables use their referenced columns as a composite key. Resolve references against the referenced primary key, using _id for single-column references and one <reference>_<component>_id column per composite component. Stop if the component mapping is ambiguous.
-
-For each existing live schema, compare the implemented body directly with the final submitted body and establish the verified applied chain and actual database state. Prepare at most one SQL successor for the net changes required for that database, including data transformations; do not create migrations for intermediate spec revisions. Verify that the resulting schema and application satisfy all submitted requirements, and explain the evidence when no SQL is needed. Stop for reconciliation if the baseline or result cannot be verified.
-
-Inspect any prepared successor and its application history before reusing it. Reuse it if it correctly implements the net delta; matching schema identity and normalized CRC32 identify its intended body but do not prove SQL correctness or application. Do not use SHA-256 for matching. Update or remove known unapplied prepared migrations as needed, avoiding conflicting chain children; never modify applied entries. If no SQL is needed, retain the verified applied entry as the submitted target. Record each prepared target against the submitted change with 4sight spec change implement agent migrate target. If application is uncertain, follow the migration recovery rules. Retain passing test results only while the tested migration, relevant code, and requirements remain unchanged; rerun affected checks after changes.
-
-For a new database, prepare an initial database-creation migration and, if SQL is needed, one successor for the final submitted schema with the required metadata. If no SQL is needed, explain why and retain the initial entry as the submitted target. On retry validate and reuse correct prepared entries, updating or removing known unapplied entries as above. Verify the result in an isolated database. Stop on ambiguous or conflicting state. For a deleted schema use its implemented identity and body; if its database was created, prepare a final retirement entry. Reject internal database deletion and conflicting lifecycles.
-
-Make the code changes, then test migration chains on isolated fresh databases and representative prior databases with histories and data. Verify ordering, preservation, behavior, and failure and retry handling. Once checks pass, apply migrations with {{.MigrateUpCommand}}; for 4sight itself invoke the new source with go run ./cmd/4sight. Verify histories and targets. If the application specs require an application-owned migration history, reconcile it with the verified 4sight history and actual database state as specified before using the working database or completing implementation; stop for repair if reconciliation is unsafe. Then run {{.CompleteCommand}} only after all work succeeds, including no-SQL schema equivalence and any required application work. Stop and report repair or a staged rollout if the transition is unsafe.
-
-Verify application tracking-table creation, internal upgrade gating, and migration ordering. Do not run 4sight upgrade for the self-hosted application migration. If project identity requires a user answer, provide that answer to the migration command on standard input as its specification requires. Do not upgrade the working project during preparation or testing.
+Verify application tracking-table creation, internal upgrade gating, and migration ordering. If project identity requires a user answer, provide it to the migration command on standard input as its specification requires.
 
 For an explicitly code-only request, do not generate or apply migrations. Stop if code depends on a pending migration. After verification, mark complete only if all other required work is already complete; otherwise report the remaining work.
 
@@ -97,6 +89,8 @@ type promptSchemaGroup struct {
 type implementPromptData struct {
 	AlreadyImplemented bool
 	DesignDocs         []promptDesignDoc
+	DesignDocPaths     []string
+	TopLevelDesignDocs []promptDesignDoc
 	CodeSpecs          []promptCodeSpec
 	RemovedCodeSpecs   []string
 	SchemaGroups       []promptSchemaGroup
@@ -251,6 +245,12 @@ func runImplementPrompt(metadataRoot string, st store, stdout io.Writer) error {
 		}
 		return strings.Compare(a.Path, b.Path)
 	})
+	for _, doc := range data.DesignDocs {
+		data.DesignDocPaths = append(data.DesignDocPaths, doc.Path)
+		if doc.Path == ".4sight/design.md" || doc.Path == ".4sight/coding.md" {
+			data.TopLevelDesignDocs = append(data.TopLevelDesignDocs, doc)
+		}
+	}
 	for _, doc := range docs {
 		if doc.Dir != "schemas" && !isTextAssetDir(doc.Dir) {
 			if doc.Deleted {

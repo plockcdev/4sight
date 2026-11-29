@@ -25,6 +25,19 @@ Each 4sight installation also has its own internal databases, initialized and
 upgraded from migrations embedded in its binary; their applied histories are
 tracked independently of a managed project's submitted migration targets.
 
+## Internal database startup preflight
+
+Apply the database migrations convention's command gating to the internal
+`4sight_migration` and `spec` databases for every command. Validate both
+internal histories together before reporting upgrade required. Identify the
+database and offending state if either history is invalid, and provide recovery
+guidance. This preflight does not inspect or migrate application databases.
+
+Initial creation by `init` uses its own checks. `upgrade` follows the
+convention's upgrade path. The agent migration command may proceed with valid
+older internal histories only when the project is 4sight developing itself and
+the command specification permits it.
+
 When existing local data needs to be brought into the established database,
 suggest a one-off import tool to run after database setup and before using the
 application. This is not an application spec subcommand by default; account for
@@ -76,8 +89,9 @@ The `main` locator addresses main command specs in spec commands, for example
 `4sight spec export main cmd.md`. Discover, track, compare, and include them in
 implementation prompts like other code specs.
 
-The shared startup preflight specified in `main/design.md` applies to all
-commands as described there.
+The database migrations convention defines shared database-dependent command
+gating for application databases. This design defines the corresponding
+internal-database preflight for all commands.
 
 ## Agent Prompts and Agent Responses
 

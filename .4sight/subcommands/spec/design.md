@@ -12,9 +12,9 @@ Currently supported code spec docs, all found in the `.4sight` directory:
   - `<db type>_<db name>.md` - e.g. `dolt_myapp.md`
 
 whenever "design specs" are mentioned, it means the above list. Text assets
-under an `assets` directory owned by a command or subcommand are also tracked
-in the shared spec history, but are not design specs.
-Binary assets are not tracked in the spec database.
+under an `assets` directory owned by a command or subcommand are also tracked in
+the shared spec history, but are not design specs. Binary assets are not tracked
+in the spec database.
 
 The user-facing spec usage documentation must explain the specification path
 conventions in the inherited top-level design, including program-wide, main
@@ -27,44 +27,62 @@ database, rather than 4sight-specific subcommands or database names.
 
 `.4sight/extra_specs.md` is a 4sight-managed specification manifest. It is
 always a managed spec, including when empty. Each nonempty line is a Markdown
-list item containing one backtick-quoted path relative to `.4sight/`, for example
-a list item containing `audio-formats.md`. Blank
-lines are allowed; no other content is allowed. Paths must name Markdown files
-within `.4sight/` and satisfy the schema spec path constraints. Reject duplicates, built-in specs, text assets, the
-manifest itself, directories, symlinks, and paths outside `.4sight/`. A listed
-file must exist and be a regular file. Report invalid entries and their causes.
+list item containing one backtick-quoted path relative to `.4sight/`, for
+example a list item containing `audio-formats.md`. Blank lines are allowed; no
+other content is allowed. Paths must name Markdown files within `.4sight/` and
+satisfy the schema spec path constraints. Reject duplicates, built-in specs,
+text assets, the manifest itself, directories, symlinks, and paths outside
+`.4sight/`. A listed file must exist and be a regular file. Report invalid
+entries and their causes.
 
 Treat listed files as program-wide code specs subject to the inherited
-applicability exception, with the same comparison,
-history, review, submission, export, and implementation treatment as other code
-specs. The manifest and its entries are resolved at each change pointer from
-tracked bodies, not from the current disk manifest when reading history or
-submitted specs. Import additions and removals of membership and file bodies
-together; removing an entry records the file's removal from managed specs but
-does not delete the disk file. A later re-registration creates a new file
-identity. Sync checks compare both membership and content against workspace
-state. Report an invalid manifest or missing listed file and stop import,
-sync-check, review, submission, and implementation prompt generation until
-corrected. Manifest changes and added or removed specs appear in the composite
-diff and receive file reviews. List all live additional specs in author, review,
-and implementation prompts and instruct agents to read them as applicable.
+applicability exception, with the same comparison, history, review, submission,
+export, and implementation treatment as other code specs. The manifest and its
+entries are resolved at each change pointer from tracked bodies, not from the
+current disk manifest when reading history or submitted specs. Import additions
+and removals of membership and file bodies together; removing an entry records
+the file's removal from managed specs but does not delete the disk file. A later
+re-registration creates a new file identity. Sync checks compare both membership
+and content against workspace state. Report an invalid manifest or missing
+listed file and stop import, sync-check, review, submission, and implementation
+prompt generation until corrected. Manifest changes and added or removed specs
+appear in the composite diff and receive file reviews. List all live additional
+specs in author, review, and implementation prompts and instruct agents to read
+them as applicable.
 
-## Agent prompt specification context
+## Output for "agent prompt" commands
 
-Author, review, and implementation prompts include the full bodies of the
-program-wide `design.md` and `coding.md` and all live schema specs. List all
-other live code spec paths, including the manifest and its registered files,
-without embedding their bodies. Exclude text assets from spec lists.
+These commands are for author, review, and implementation.
+
+First print the design documents paths, with the lead-in “These design
+document paths inform implementation:”. This list includes additional design
+documents listed in `extra_specs.md`, which may include the conventions. This
+list should not include schema specs.
+
+Do not list assets in the code spec list. Instruct the agent to inspect text
+asset changes in the composite diff and read relevant text asset files from
+disk.
+
+Inline the top level design.md and coding.md documents (with markers).
+
+Text assets are omitted from that list. The composite diff should include any
+text asset changes, and every changed text asset receives a file-level review
+entry.
+
+Print schema specifications after the design documents, grouped by database
+type, under the lead-in “These database schema specifications define persisted
+data:”. Include each schema body in its group.
 
 Provide the command's composite diff path and instruct the agent to read the
 diff and the full current bodies of changed specs. Use the diff to identify
-removed and renamed paths, which may have no current body. Instruct the agent
-to read applicable parent design and coding files, directly applicable specs,
-requirements dependencies, and additional program-wide specs as applicable.
-When a higher-scope design changes, evaluate affected descendant designs for
+removed and renamed paths, which may have no current body. Instruct the agent to
+read applicable parent design and coding files, directly applicable specs,
+requirements dependencies, and additional program-wide specs as applicable. When
+a higher-scope design changes, evaluate affected descendant designs for
 alignment. Select additional context from the saved request for authoring and
-review, and from the user's request for scoped implementation, even when the diff is
-empty. Commands may add context and instructions needed for their workflows.
+review, and from the user's request for scoped implementation, even when the
+diff is empty. Commands may add context and instructions needed for their
+workflows.
 
 ## Requirements-document references
 
@@ -73,12 +91,12 @@ project-relative paths. Authoring, review, and implementation agents interpret
 the surrounding context to identify requirements dependencies, distinguishing
 them from examples, output paths, and other mentions. Inspect each dependency
 and verify it is a managed spec at the applicable pointer or a tracked text
-asset, as appropriate. An existing local file alone does not establish that
-its contents are managed.
+asset, as appropriate. An existing local file alone does not establish that its
+contents are managed.
 
-These checks are performed by agents; sync-check, submission, and
-implementation prompt generation do not parse references or independently
-enforce reference completeness.
+These checks are performed by agents; sync-check, submission, and implementation
+prompt generation do not parse references or independently enforce reference
+completeness.
 
 ## 4sight-owned coding suggestions
 
@@ -87,8 +105,8 @@ as directed by `coding.md`, subject to project overrides. Authors, reviewers,
 and implementers consider its effect on applicable standards. Put
 project-specific overrides in `.4sight/coding.md`; do not edit the generated
 suggestions to customize a project. Init and upgrade maintain the suggestions
-and its manifest entry. Do not remove the entry merely because `coding.md`
-does not reference the suggestions.
+and its manifest entry. Do not remove the entry merely because `coding.md` does
+not reference the suggestions.
 
 ## Identifying the project during implementation
 
@@ -124,25 +142,24 @@ preserving nested paths. Classify a file as a text asset only if its bytes are
 valid UTF-8, contain no NUL, and contain no Unicode control characters except
 TAB (U+0009), LF (U+000A), and CR (U+000D). Text asset symlinks are errors.
 Treat all other asset files as binary and ignore them during discovery, import,
-export, and sync checks.
-The stored path model and file identity rules follow that schema
-spec. Schema specs are located and named using the conventions above.
+export, and sync checks. The stored path model and file identity rules follow
+that schema spec. Schema specs are located and named using the conventions
+above.
 
 Import detects likely renames and copies using line-based similarity. Split the
 compared text into lines after applying the file type's comparison rules, then
 score a pair as `1 - (added lines + deleted lines) / max(old line count, new
 line count)`, with a minimum score of zero. Do not infer relationships between
-two empty files. A candidate must score at least 0.60. Automatically associate
-a rename only if its score is at least 0.10 higher than every competing
-candidate for either path. Otherwise retain delete/add identities and report
-the candidates. Detect copies by comparing a new file with all existing files
-that remain present, as well as files being renamed. A copy always gets a new
-file identity. Record the unique best copy source in `related_file` and its
-score when it is at least
-0.10 higher than every competing source; otherwise report all qualifying
-sources and scores without selecting one. One source may be related to multiple
-copies. Similarity and relationship are reviewable metadata, not content
-identity.
+two empty files. A candidate must score at least 0.60. Automatically associate a
+rename only if its score is at least 0.10 higher than every competing candidate
+for either path. Otherwise retain delete/add identities and report the
+candidates. Detect copies by comparing a new file with all existing files that
+remain present, as well as files being renamed. A copy always gets a new file
+identity. Record the unique best copy source in `related_file` and its score
+when it is at least 0.10 higher than every competing source; otherwise report
+all qualifying sources and scores without selecting one. One source may be
+related to multiple copies. Similarity and relationship are reviewable metadata,
+not content identity.
 
 ## Resolving bodies and file changes for a change pointer
 
@@ -166,4 +183,3 @@ is complete.
 File identity, path history, deletion, and copy provenance follow the schema
 spec for 4sight's spec database; discovery and rename/copy detection follow the
 inherited spec design.
-
