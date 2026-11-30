@@ -145,19 +145,7 @@ func setupManagedFilesWithSuggestions(root, metadata string, source fs.FS, sugge
 	if err != nil {
 		return fmt.Errorf("read embedded root instructions: %w", err)
 	}
-	oldVersions, err := fs.Glob(source, "assets/history/root_AGENTS_*.md")
-	if err != nil {
-		return fmt.Errorf("list historical root instructions: %w", err)
-	}
-	var historical [][]byte
-	for _, path := range oldVersions {
-		body, err := fs.ReadFile(source, path)
-		if err != nil {
-			return fmt.Errorf("read historical root instructions %s: %w", path, err)
-		}
-		historical = append(historical, body)
-	}
-	if err := rewriteRootInstructions(filepath.Join(root, "AGENTS.md"), string(rootAsset), historical); err != nil {
+	if err := rewriteRootInstructions(filepath.Join(root, "AGENTS.md"), string(rootAsset)); err != nil {
 		return err
 	}
 	for _, item := range []struct {
@@ -440,67 +428,26 @@ func (s doltBootstrap) output(args ...string) (string, error) {
 	return stdout.String(), nil
 }
 
-func rewriteRootInstructions(path, current string, historical [][]byte) error {
+func rewriteRootInstructions(path, current string) error {
 	old, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
 	lines := strings.Split(strings.ReplaceAll(string(old), "\r\n", "\n"), "\n")
-	versions := append(historical, []byte(current))
-	var blocks [][]string
-	for _, version := range versions {
-		blocks = append(blocks, normalizedLines(string(version)))
-	}
-	var kept []string
-	var localAdditions []string
-	for i := 0; i < len(lines); {
-		matched := false
-		matchLen := 0
-		for _, block := range blocks {
-			if len(block) == 0 || i+len(block) > len(lines) {
-				continue
-			}
-			ok := true
-			for j, want := range block {
-				if !sameManagedLine(lines[i+j], want) {
-					ok = false
-					break
-				}
-			}
-			if ok {
-				matched, matchLen = true, len(block)
-				break
-			}
+	// The managed root section is always appended to the file. Older versions
+	// may have changed body text, so exact asset matching can leave an obsolete
+	// section behind and append another copy. Treat the managed heading as the
+	// start of the trailing managed section and replace everything from there.
+	const managedHeading = "# 4sight - CLI Coding Agent"
+	for i, line := range lines {
+		if strings.TrimSpace(line) == managedHeading {
+			lines = lines[:i]
+			break
 		}
-		if matched {
-			for _, block := range blocks {
-				if len(block) != matchLen {
-					continue
-				}
-				for j, want := range block {
-					actual := strings.TrimSpace(lines[i+j])
-					if actual == want {
-						continue
-					}
-					extra := strings.TrimSpace(strings.TrimPrefix(actual, strings.TrimRight(want, ".")))
-					extra = strings.TrimLeft(extra, ",;: ")
-					if extra != "" {
-						localAdditions = append(localAdditions, extra)
-					}
-				}
-				break
-			}
-			i += matchLen
-			continue
-		}
-		kept = append(kept, lines[i])
-		i++
 	}
+	kept := lines
 	for len(kept) > 0 && strings.TrimSpace(kept[len(kept)-1]) == "" {
 		kept = kept[:len(kept)-1]
-	}
-	if len(localAdditions) > 0 {
-		kept = append(kept, localAdditions...)
 	}
 	if len(kept) > 0 {
 		kept = append(kept, "")
@@ -510,11 +457,6 @@ func rewriteRootInstructions(path, current string, historical [][]byte) error {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
-}
-
-func sameManagedLine(actual, expected string) bool {
-	actual = strings.TrimSpace(actual)
-	return actual == expected
 }
 
 func normalizedLines(s string) []string {

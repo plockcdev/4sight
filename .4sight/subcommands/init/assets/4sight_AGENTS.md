@@ -7,20 +7,15 @@ Do not treat CHANGELOG as a spec input
 Always read `.4sight/design.md` before working in the project. It describes the
 overall program design.
 
-.4sight/conventions carry development conventions, such as for persisting data.
-Review the file names for the topics, and read them when relevant and tracked by
-the extra_specs manifest, if a convention is not listed in extra_specs, then it
-does not apply, do not read it..
-
 4sight is intended to manage application schema specifications and migrations.
-Unless another database is already established, default to file-backed Dolt
-without a daemon. The spec authoring and implementation prompts establish the
-schema and bootstrap the working database. Do not assume this automatically
-migrates deployed databases or existing local data; discuss a one-off import
-tool when needed after database setup and before using the application. Users
-should commit the Dolt database files alongside application changes. Do not
-assume `git reset` safely restores database state; a Git-based database rollback
-mechanism is deferred.
+
+The spec authoring and implementation prompt commands can establish the schema
+and provide guidance on bootstrapping the working database. Do not assume this
+automatically migrates deployed databases or existing local data; discuss a
+one-off import tool when needed after database setup and before using the
+application. Users should commit the Dolt database files alongside application
+changes. Do not assume `git reset` safely restores database state; a Git-based
+database rollback mechanism is deferred.
 
 Database schema specifications live in `.4sight/schemas`. Other specifications
 describe the program and its commands:
@@ -48,15 +43,19 @@ used.
 
 # 4sight conventions
 
-Implementation conventions to help with rapid app development are encoded into
-conventions and stored in `.4sight/conventions`.
+Implementation conventions, such as managing persistence, to help with rapid app
+development are encoded into conventions and stored in `.4sight/conventions`.
 
-These are active by default. Targeted overrides can go into coding.md. To
-eliminate conventions at the file level, remove the file from extra_specs. New
-conventions will be automatically added to extra_specs.md
+The file title indicates the subject of the convention, read it and follow the
+convention when the subject is likely relevant to task at hand.
 
-These are not to be edited by application developer, changes will be replaced
-during init/upgrade.
+These are active by default. An app wanting to override as aspect of a
+convention can describe it in coding.md. To eliminate a conventions at the file
+level, remove the file reference from extra_specs. New conventions will be
+automatically added to the list in extra_specs.md
+
+The conventions are not to be edited by application developer, changes will be
+replaced during init/upgrade.
 
 # Handling schema or code direct change requests
 
