@@ -2,6 +2,8 @@
 
 use file-backed Dolt database without a background daemon.
 
+Users should commit the Dolt database files alongside application changes.
+
 Application should determine where the application db is stored, in
 `$XDG_DATA_HOME/<appname>` or if not set, in `~/.local/share/<appname>` This is
 separate from the spec management db that 4sight uses for development.

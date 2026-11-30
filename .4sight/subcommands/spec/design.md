@@ -17,11 +17,11 @@ the shared spec history, but are not design specs. Binary assets are not tracked
 in the spec database.
 
 The user-facing spec usage documentation must explain the specification path
-conventions in the inherited top-level design, including program-wide, main
-command, nested subcommand, and schema spec locations, with examples that help
-users find and author the appropriate files for their own application. Use
-generic application examples, such as a `build` subcommand or a `myapp`
-database, rather than 4sight-specific subcommands or database names.
+conventions, including program-wide, main command, nested subcommand, and schema
+spec locations, with examples that help users find and author the appropriate
+files for their own application. Use generic application examples, such as a
+`build` subcommand or a `myapp` database, rather than 4sight-specific
+subcommands or database names.
 
 ## Additional program-wide specifications
 
